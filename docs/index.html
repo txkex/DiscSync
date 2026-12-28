@@ -27,7 +27,7 @@
   <section class="hero">
     <div class="pitch">
       <h1>Your music library, on your Snowsky Disc</h1>
-      <p>Plug it in and new music, lyrics, covers and playlists copy over by themselves.</p>
+      <p>DiscSync keeps your music, artwork, lyrics and playlists up to date every time you connect.</p>
       <div class="go"><a class="btn" href="https://github.com/txkex/DiscSync/releases/latest/download/DiscSync-Windows-x64.zip">Download for Windows</a><a class="plain" href="https://github.com/txkex/DiscSync">See the code</a></div>
       <p class="fine">Free and open source. For Windows 10 and 11.</p>
     </div>
@@ -40,39 +40,41 @@
   <section class="show"><img src="img/home.webp" width="1600" height="1000" alt="DiscSync's home page. The player on the left is a Snowsky Disc with the album cover on its screen."></section>
 
   <section class="feature" id="features">
-    <div><h2>It only copies what changed</h2><p>DiscSync watches your music folder. Download an album and it's on the Disc the next time you plug in. Rename one on your PC and it's renamed on the Disc, not copied again.</p><p>Sync everything, or pick artists, albums and playlists.</p></div>
+    <div><h2>Automatic sync</h2><p>DiscSync follows your music folder and updates your Disc each time you connect it. Only new and changed files are copied.</p><p>Sync your full library, or choose artists, albums and playlists.</p></div>
     <img src="img/disc.webp" width="1600" height="1000" loading="lazy" alt="The Disc page, showing storage split into music, lyrics and playlists">
   </section>
 
-  <section class="promise"><h2>It never changes a file on your PC</h2><p>The app blocks itself from writing to your music folder. When a song needs converting or a cover needs shrinking, that happens to the copy on the Disc.</p></section>
+  <section class="fw" id="firmware">
+    <h2>Made for every firmware</h2>
+    <p>Choose your firmware during setup. DiscSync matches your music to the formats it supports, and can convert the rest to FLAC or MP3.</p>
+    <div class="scroll"><table><thead><tr><th scope="col">Firmware</th><th scope="col">Plays directly</th><th scope="col">Can be converted</th></tr></thead><tbody>
+      <tr><th scope="row">FiiO stock</th><td>MP3, FLAC, WAV, M4A, AAC, OGG, APE, AIFF, WMA, DSD</td><td>Opus</td></tr>
+      <tr><th scope="row">Disco 5</th><td>MP3, FLAC, WAV, M4A, AAC, OGG, APE, AIFF, WMA, Opus, WavPack</td><td>–</td></tr>
+      <tr><th scope="row">Disco 4 or older</th><td>MP3, FLAC, WAV, M4A, AAC, OGG, APE, AIFF, WMA, Opus, DSD</td><td>–</td></tr>
+      <tr><th scope="row">discfw</th><td>MP3, FLAC, WAV, M4A, AAC, OGG, APE, AIFF, WMA, Opus, WavPack</td><td>–</td></tr>
+      <tr><th scope="row">diskOS</th><td>MP3, FLAC, WAV, M4A</td><td>Opus, OGG, AAC</td></tr>
+    </tbody></table></div>
+  </section>
 
   <section class="feature flip">
-    <div><h2>Covers and lyrics that show up</h2><p>Covers too big for the Disc get shrunk so they appear. Songs without lyrics can get them from LRCLIB, if you turn that on.</p><p>Playlists sync both ways, so ones you make on the Disc come back to your PC.</p></div>
+    <div><h2>Artwork, lyrics and playlists</h2><p>Album art is sized for the Disc's screen. Synced lyrics travel with your songs, and missing ones can be added from LRCLIB.</p><p>Playlists stay matched in both directions, wherever you edit them.</p></div>
     <img src="img/albums.webp" width="1600" height="1000" loading="lazy" alt="The albums page">
   </section>
 
   <section class="feature">
-    <div><h2>A good player, too</h2><p>Synced lyrics, smart playlists, favorites, a sleep timer and listening stats. The app takes its color from the album that's playing.</p><p>Close the window and it drops to about 65 MB of memory next to the clock.</p></div>
+    <div><h2>A complete music player</h2><p>Play your library with synced lyrics, smart playlists, favorites and listening stats, in an interface that takes its color from the album you're playing.</p></div>
     <img src="img/stats.webp" width="1600" height="1000" loading="lazy" alt="Listening stats, with top songs, artists and albums">
   </section>
 
-  <section class="fw" id="firmware">
-    <h2>Stock or modded, it knows what plays</h2>
-    <p>Tell it your firmware once. Songs your Disc can't play can be converted to FLAC or MP3.</p>
-    <table><thead><tr><th scope="col">Firmware</th><th scope="col">Can be converted</th></tr></thead><tbody>
-      <tr><th scope="row">FiiO stock</th><td>Opus</td></tr><tr><th scope="row">Disco 5</th><td>Nothing needed</td></tr><tr><th scope="row">Disco 4 or older</th><td>Nothing needed</td></tr><tr><th scope="row">discfw</th><td>Nothing needed</td></tr><tr><th scope="row">diskOS</th><td>Opus, OGG and AAC</td></tr>
-    </tbody></table>
-  </section>
-
-  <section class="get">
-    <h2>Get DiscSync</h2>
-    <ol><li>Download the zip and unpack it anywhere.</li><li>Open DiscSync.exe. The app isn't signed, so Windows may warn you: choose More info, then Run anyway.</li><li>Pick your firmware, your music folder and your Disc.</li></ol>
-    <a class="btn" href="https://github.com/txkex/DiscSync/releases/latest/download/DiscSync-Windows-x64.zip">Download for Windows</a>
+  <section class="get" id="download">
+    <h2>Download DiscSync</h2>
+    <p>For 64-bit Windows 10 and 11. Free and open source.</p>
+    <div class="go"><a class="btn" href="https://github.com/txkex/DiscSync/releases/latest/download/DiscSync-Windows-x64.zip">Download for Windows</a><a class="plain" href="https://github.com/txkex/DiscSync#install">Installation guide</a></div>
   </section>
 </main>
 <footer>
-  <p>DiscSync is a fan project. It isn't made or endorsed by FiiO, Snowsky, or the makers of Disco, discfw or diskOS. Artists and albums in the screenshots are made up.</p>
-  <p><a href="https://github.com/txkex/DiscSync">Source code</a> <a href="https://github.com/txkex/DiscSync/issues">Report a problem</a> <a href="https://github.com/txkex/DiscSync/blob/main/LICENSE">MIT license</a></p>
+  <p>DiscSync is an independent project and is not affiliated with FiiO, Snowsky, or the developers of Disco, discfw or diskOS. Screenshots show sample content.</p>
+  <p><a href="https://github.com/txkex/DiscSync">Source code</a> <a href="https://github.com/txkex/DiscSync/issues">Support</a> <a href="https://github.com/txkex/DiscSync/blob/main/LICENSE">MIT license</a></p>
 </footer>
 <script src="site.js"></script>
 <script src="model.js"></script>
