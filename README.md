@@ -55,10 +55,6 @@ The macOS and Linux versions are in beta. They are tested with exFAT cards, but 
 | discfw | MP3, FLAC, WAV, M4A, AAC, OGG, APE, AIFF, WMA, Opus, WavPack | – |
 | diskOS | MP3, FLAC, WAV, M4A | Opus, OGG, AAC |
 
-## Privacy
-
-DiscSync has no accounts, analytics or tracking. If online lyrics lookup is turned on, the artist, title, album and length of songs without lyrics are sent to lrclib.net. It is off by default.
-
 ## Build from source
 
 Needs [Node.js](https://nodejs.org) 22 or newer.
