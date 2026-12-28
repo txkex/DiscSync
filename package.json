@@ -1,7 +1,7 @@
 {
   "name": "discsync",
   "productName": "DiscSync",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "Syncs your music library to a FiiO Snowsky Disc, on stock or modded firmware",
   "author": "txkex",
   "license": "MIT",

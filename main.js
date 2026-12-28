@@ -20,6 +20,7 @@ const { readJson, writeJson } = require('./lib/store');
 
 // Memory: in the background the app runs without a window or graphics memory. Opening the window starts it normally.
 const light = process.argv.includes('--hidden');
+const MAC = process.platform === 'darwin', WIN = process.platform === 'win32';
 if (light) app.disableHardwareAcceleration();
 app.commandLine.appendSwitch('disable-features', 'SpareRendererForSitePerProcess');
 app.commandLine.appendSwitch('js-flags', '--max-semi-space-size=1');
@@ -90,7 +91,7 @@ async function pollDevices(force) {
   if (looking) return;
   looking = true;
   try {
-    const now = process.env.DISCSYNC_FAKE_DEVICE ? String(fs.existsSync(process.env.DISCSYNC_FAKE_DEVICE)) : await D.letters();
+    const now = await D.watch();
     if (now === lastLetters && !force) return;
     const known = new Set(devices.map(d => d.serial));
     devices = await D.listRemovable();
@@ -285,7 +286,7 @@ async function scanCovers(serial) {
       const { response } = await askUser({
         type: 'question', buttons: ['Cancel', 'Shrink covers'], defaultId: 1, cancelId: 0,
         message: `${big.length.toLocaleString()} songs on the Disc have covers that are too big`,
-        detail: 'Shrink them on the Disc? Your library on this PC is not changed.',
+        detail: 'Shrink them on the Disc? Your library on this computer is not changed.',
       });
       if (response !== 1) text = 'No covers were changed.';
       else {
@@ -314,7 +315,7 @@ async function refreshSpace() {
 async function ejectDisc(serial) {
   const d = deviceOf(serial);
   if (!d || job) return;
-  try { await D.eject(d.letter); await pollDevices(true); say('Safe to unplug.', 'ok'); }
+  try { await D.eject(d); await pollDevices(true); say('Safe to unplug.', 'ok'); }
   catch (e) { say(e.message, 'warn'); }
 }
 
@@ -459,7 +460,7 @@ const setOption = (k, v) => {
   if (k === 'notify' && ['all', 'problems', 'off'].includes(v)) settings.notify = v;
   if (k === 'firmware' || k === 'convert') { clearTimeout(previewTimer); previewTimer = setTimeout(async () => { for (const d of devices) await preview(d.serial); }, 200); }
   if (k === 'tray') settings.tray = !!v;
-  if (k === 'login') { settings.login = !!v; if (app.isPackaged) app.setLoginItemSettings({ openAtLogin: !!v, args: ['--hidden'] }); }
+  if (k === 'login') { settings.login = !!v; openAtLogin(!!v); }
   saveSettings(); push();
 };
 on('setOption', setOption);
@@ -519,10 +520,10 @@ on('importPlaylist', async () => {
 // ---------- window ----------
 const overlay = () => ({ color: '#00000000', symbolColor: nativeTheme.shouldUseDarkColors ? '#e8e8ea' : '#3a3a3c', height: 52 });
 function createWindow(show) {
-  soundOn = false;
+  soundOn = false; app.dock?.show();
   win = new BrowserWindow({
     width: 1320, height: 860, minWidth: 1040, minHeight: 640, show: false, title: 'DiscSync', icon: path.join(__dirname, 'ui/icon.png'),
-    titleBarStyle: 'hidden', titleBarOverlay: overlay(), backgroundColor: nativeTheme.shouldUseDarkColors ? '#1b2026' : '#f2f5f8',
+    titleBarStyle: 'hidden', ...(MAC ? { trafficLightPosition: { x: 18, y: 16 } } : { titleBarOverlay: overlay() }), backgroundColor: nativeTheme.shouldUseDarkColors ? '#1b2026' : '#f2f5f8',
     webPreferences: { preload: path.join(__dirname, 'preload.js') },
   });
   win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
@@ -532,10 +533,10 @@ function createWindow(show) {
   // Closing the window unloads it, so only the small background part stays. While music plays it is hidden instead.
   win.on('close', e => { if (!quitting && settings.tray && soundOn) { e.preventDefault(); win.hide(); } });
   const w = win;
-  win.on('closed', () => { if (win === w) win = null; tidyMemory(); lightLater(); if (!quitting && !settings.tray) app.quit(); }); // the hidden converter window must not keep the app open
+  win.on('closed', () => { if (win === w) win = null; app.dock?.hide(); tidyMemory(); lightLater(); if (!quitting && !settings.tray) app.quit(); }); // the hidden converter window must not keep the app open
   win.webContents.on('did-finish-load', tidyMemory);
   // Windows keeps showing an app's first icon, so name the icon file outright.
-  if (app.isPackaged) win.setAppDetails({ appId: APP_ID, appIconPath: ICON, appIconIndex: 0, relaunchCommand: `"${process.execPath}"`, relaunchDisplayName: 'DiscSync' });
+  if (WIN && app.isPackaged) win.setAppDetails({ appId: APP_ID, appIconPath: ICON, appIconIndex: 0, relaunchCommand: `"${process.execPath}"`, relaunchDisplayName: 'DiscSync' });
 }
 const APP_ID = 'DiscSync.App', ICON = path.join(process.resourcesPath || '', 'icon.ico');
 let soundOn = false, quietT;
@@ -556,10 +557,17 @@ function showWin() {
 const askUser = o => dialog.showMessageBox(showWin(), o);
 // The Start menu entry, which Windows also needs for notifications.
 function startMenu() {
-  if (!app.isPackaged || process.env.DISCSYNC_DATA) return;
+  if (!WIN || !app.isPackaged || process.env.DISCSYNC_DATA) return;
   const f = path.join(app.getPath('appData'), 'Microsoft/Windows/Start Menu/Programs/DiscSync.lnk'), want = { target: process.execPath, icon: ICON, iconIndex: 0, appUserModelId: APP_ID, description: 'DiscSync' };
   try { const l = shell.readShortcutLink(f); if (l.target === want.target && l.icon === want.icon && l.appUserModelId === APP_ID) return; } catch {}
   try { shell.writeShortcutLink(f, fs.existsSync(f) ? 'replace' : 'create', want); } catch {}
+}
+function openAtLogin(on) {
+  if (!app.isPackaged) return;
+  if (WIN || MAC) return app.setLoginItemSettings({ openAtLogin: on, args: ['--hidden'] });
+  const dir = path.join(app.getPath('appData'), 'autostart'), f = path.join(dir, 'discsync.desktop');
+  if (!on) return fs.rmSync(f, { force: true });
+  fs.mkdirSync(dir, { recursive: true }); fs.writeFileSync(f, `[Desktop Entry]\nType=Application\nName=DiscSync\nExec="${process.execPath}" --hidden\nIcon=discsync\n`);
 }
 function trayMenu() {
   if (!tray) return;
@@ -574,7 +582,7 @@ function trayMenu() {
   ]));
 }
 
-app.on('second-instance', () => showWin());
+app.on('second-instance', () => showWin()); app.on('activate', () => { if (app.isReady()) showWin(); });
 app.on('before-quit', e => {
   if (job && !quitting) { // let the current file finish cleaning up first
     e.preventDefault(); job.abort.abort();
@@ -587,13 +595,15 @@ app.on('before-quit', e => {
 app.on('window-all-closed', () => { if (!settings.tray) app.quit(); });
 app.whenReady().then(() => {
   nativeTheme.themeSource = settings.theme;
-  app.setAppUserModelId(APP_ID); startMenu();
-  Menu.setApplicationMenu(null);
+  if (WIN) app.setAppUserModelId(APP_ID); startMenu();
+  Menu.setApplicationMenu(MAC ? Menu.buildFromTemplate([{ role: 'appMenu' }, { role: 'editMenu' }, { role: 'windowMenu' }]) : null); // macOS needs one for copy, paste and quit
   protocol.handle('media', serve);
-  if (!process.argv.includes('--hidden') || !settings.tray) createWindow(true);
-  tray = new Tray(nativeImage.createFromPath(path.join(__dirname, 'ui/tray.png')).resize({ width: 16, height: 16, quality: 'best' }));
-  tray.on('click', showWin); trayMenu();
-  nativeTheme.on('updated', () => win?.setTitleBarOverlay(overlay()));
+  const quiet = settings.tray && (light || (MAC && app.getLoginItemSettings().wasOpenedAtLogin));
+  if (quiet) app.dock?.hide(); else createWindow(true);
+  tray = new Tray(nativeImage.createFromPath(path.join(__dirname, 'ui/tray.png')).resize({ width: MAC ? 18 : WIN ? 16 : 22, quality: 'best' }));
+  if (!MAC) tray.on('click', showWin); // on macOS a click opens the menu
+  trayMenu();
+  if (!MAC) nativeTheme.on('updated', () => win?.setTitleBarOverlay(overlay()));
   library.setFolders(settings.folders);
   if (settings.folders.length) startScan();
   pollDevices(true); setInterval(() => pollDevices(), 3000);

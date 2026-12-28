@@ -1,34 +1,90 @@
-# Tests every push. A version tag (v1.0.0) also builds the app and publishes it as a release.
+# Tests every push on Windows, macOS and Linux. A version tag (v1.0.0) also publishes the builds as a release.
 name: Test and release
 on:
   push:
-    branches: [main]
+    branches: ['**']
     tags: ['v*']
   pull_request:
 permissions:
   contents: read
 jobs:
-  test:
-    runs-on: windows-latest
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-latest, macos-15-intel, ubuntu-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    defaults:
+      run:
+        shell: bash
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with: { node-version: 22 }
       - run: npm ci
       - run: npm test
+      - run: npm run build
+      - name: Sync to a real card (macOS)
+        if: runner.os == 'macOS'
+        run: |
+          hdiutil create -size 2g -fs ExFAT -volname DISC -type SPARSE "$RUNNER_TEMP/card"
+          hdiutil attach "$RUNNER_TEMP/card.sparseimage"
+          mkdir -p shots
+          DISCSYNC_TEST_DISK=1 DISCSYNC_DATA="$RUNNER_TEMP/t/data" SHOTS=shots npx electron scripts/check.js
+      - name: Sync to a real card (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update -q; sudo apt-get install -qy xvfb udisks2 exfatprogs dosfstools "linux-modules-extra-$(uname -r)" || sudo apt-get install -qy xvfb udisks2 dosfstools
+          echo 'polkit.addRule(function(a){if(a.id.indexOf("org.freedesktop.udisks2.")==0)return polkit.Result.YES;});' | sudo tee /etc/polkit-1/rules.d/00-check.rules
+          sudo systemctl restart polkit udisks2 || true
+          truncate -s 2G "$RUNNER_TEMP/card.img"
+          if sudo modprobe exfat; then mkfs.exfat -L DISC "$RUNNER_TEMP/card.img"; else mkfs.vfat -F 32 -n DISC "$RUNNER_TEMP/card.img"; fi
+          dev=$(sudo losetup -f --show "$RUNNER_TEMP/card.img"); sleep 2
+          udisksctl mount -b "$dev"; lsblk -o PATH,TYPE,MOUNTPOINT,FSTYPE,UUID "$dev"
+          mkdir -p shots
+          DISCSYNC_TEST_DISK=1 DISCSYNC_DATA="$RUNNER_TEMP/t/data" SHOTS=shots xvfb-run -a npx electron --no-sandbox scripts/check.js
+      - name: Start the installed app (macOS)
+        if: runner.os == 'macOS'
+        run: |
+          hdiutil attach dist/*.dmg -mountpoint "$RUNNER_TEMP/dmg"; ditto "$RUNNER_TEMP/dmg/DiscSync.app" /Applications/DiscSync.app
+          codesign --verify --deep --strict /Applications/DiscSync.app
+          DISCSYNC_DATA="$RUNNER_TEMP/p" /Applications/DiscSync.app/Contents/MacOS/DiscSync & sleep 12
+          kill -0 $!; ls "$RUNNER_TEMP/p/browser"; kill $!
+      - name: Start the installed app (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get install -qy ./dist/DiscSync-Linux-x64.deb
+          DISCSYNC_DATA="$RUNNER_TEMP/p" xvfb-run -a discsync & sleep 12
+          pgrep -f /opt/DiscSync/discsync > /dev/null; ls "$RUNNER_TEMP/p/browser"; pkill -f /opt/DiscSync/discsync
+      - name: Zip (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: Compress-Archive dist/DiscSync-win32-x64 dist/DiscSync-Windows-x64.zip
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: shots-${{ matrix.os }}
+          path: shots
+          if-no-files-found: ignore
+      - uses: actions/upload-artifact@v4
+        with:
+          name: app-${{ matrix.os }}
+          path: |
+            dist/DiscSync-*.zip
+            dist/DiscSync-*.dmg
+            dist/DiscSync-*.deb
+            dist/DiscSync-*.tar.gz
+          retention-days: 5
   release:
     if: startsWith(github.ref, 'refs/tags/v')
-    needs: test
-    runs-on: windows-latest
+    needs: build
+    runs-on: ubuntu-latest
     permissions:
       contents: write
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with: { node-version: 22 }
-      - run: npm ci
-      - run: npm run build
-      - run: Compress-Archive dist/DiscSync-win32-x64 DiscSync-Windows-x64.zip
-      - run: gh release create ${{ github.ref_name }} DiscSync-Windows-x64.zip --title "DiscSync ${{ github.ref_name }}" --notes "Download DiscSync-Windows-x64.zip, extract it and run DiscSync.exe. See the README for installation and supported formats."
+      - uses: actions/download-artifact@v4
+        with: { pattern: app-*, merge-multiple: true, path: files }
+      - run: gh release create ${{ github.ref_name }} files/* --repo ${{ github.repository }} --title "DiscSync ${GITHUB_REF_NAME#v}" --notes "For Windows, macOS and Linux. See the README for installation and supported formats."
         env:
           GH_TOKEN: ${{ github.token }}

@@ -32,11 +32,11 @@ $('#search').oninput = e => { query = e.target.value; if (['albums', 'artists', 
 addEventListener('keydown', e => {
   if (setupAt >= 0) return;
   const typing = e.target.closest?.('input:not([type=checkbox]):not([type=radio]):not([type=range]),select');
-  if (e.ctrlKey && e.key === 'f') { e.preventDefault(); $('#search').select(); }
-  if (e.ctrlKey && e.key === 'l') { e.preventDefault(); if (playing()) like([playing()]); }
+  if ((e.ctrlKey || e.metaKey) && e.key === 'f') { e.preventDefault(); $('#search').select(); }
+  if ((e.ctrlKey || e.metaKey) && e.key === 'l') { e.preventDefault(); if (playing()) like([playing()]); }
   if (e.key === 'Escape') { if (!$('#menu').hidden) $('#menu').hidden = true; else if (view.name === 'lyrics') $('#big').click(); }
   if (typing) return;
-  if (e.ctrlKey && e.key === 'ArrowRight') step(1); if (e.ctrlKey && e.key === 'ArrowLeft') step(-1);
+  if ((e.ctrlKey || e.metaKey) && e.key === 'ArrowRight') step(1); if ((e.ctrlKey || e.metaKey) && e.key === 'ArrowLeft') step(-1);
   if (e.altKey && e.key === 'ArrowLeft') back();
   if (e.key === ' ' && !e.target.closest('button,input')) { e.preventDefault(); toggle(); }
 });
