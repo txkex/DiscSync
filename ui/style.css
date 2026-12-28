@@ -166,3 +166,4 @@ kbd { font: inherit; font-weight: 600; background: var(--deck); padding: 2px 8px
 
 /* macOS: the window buttons are on the left */
 [data-os=darwin] #deck { padding-top: 46px; } [data-os=darwin] #top { padding-right: 28px; } [data-os=darwin] .brand { left: 96px; top: 9px; }
+#up { -webkit-app-region: no-drag; margin-left: auto; } #up:not([hidden]) + #search { margin-left: 0; } #up[hidden] { display: none; } #updates { margin-bottom: 14px; } #updates .row span { display: grid; } #updates small { color: var(--dim); font-size: 13px; }

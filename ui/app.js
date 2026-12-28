@@ -44,6 +44,11 @@ function back() { const v = trail.pop(); if (v) { view = v; sel.clear(); nav(); 
 addEventListener('mouseup', e => { if (e.button === 3) back(); });
 
 let lastNote = -1, shape = '';
+function showUpdate() {
+  const u = st.update, up = $('#up'), box = $('#updates'); up.hidden = u.step !== 'ready'; up.title = `Update to ${u.next}`;
+  if (box) { const h = updateBox(); if (box.dataset.h !== h) { box.dataset.h = h; box.innerHTML = h; } }
+}
+$('#up').onclick = () => { go({ name: 'settings' }); $('#updates').scrollIntoView({ block: 'center' }); };
 function apply(s) {
   const recolor = s.color !== st.color; st = s; onDisc = new Set(s.devices.flatMap(d => d.onDisc)); dock();
   const body = `disc-${s.body || 'blue'}.png`; if ($('#shell').getAttribute('src') !== body) $('#shell').src = body;
@@ -51,9 +56,9 @@ function apply(s) {
   if (lastNote < 0 && (!s.note || Date.now() - s.note.at > 8000)) lastNote = s.note?.at || 0; // an old message, from before this window opened
   if (s.note && s.note.at !== lastNote) { lastNote = s.note.at; toast(s.note.text); }
   // Rebuild the page only when something it shows has changed, so typing and scrolling aren't disturbed.
-  const now = JSON.stringify([s.body, s.firmware, s.convert, s.folders, s.offline, s.tray, s.login, s.notify, s.theme, s.color, view.name === 'disc' && [!!s.job, !!s.scan, !!s.finding], !tracks.length && !!s.scan, s.playlists, onDisc.size, view.name === 'disc' ? s.devices.map(d => ({ ...d, onDisc: 0 })) : s.devices.map(d => [d.serial, d.cfg?.mode, d.cfg?.albums, d.cfg?.artists, d.cfg?.playlists])]);
+  const now = JSON.stringify([s.body, s.firmware, s.convert, s.folders, s.offline, s.tray, s.login, s.updates, s.notify, s.theme, s.color, view.name === 'disc' && [!!s.job, !!s.scan, !!s.finding], !tracks.length && !!s.scan, s.playlists, onDisc.size, view.name === 'disc' ? s.devices.map(d => ({ ...d, onDisc: 0 })) : s.devices.map(d => [d.serial, d.cfg?.mode, d.cfg?.albums, d.cfg?.artists, d.cfg?.playlists])]);
   if (now !== shape && !$('#main input:focus:not([type=checkbox]):not([type=radio])')) { shape = now; render(); } else redraw();
-  setupState();
+  showUpdate(); setupState();
 }
 api.on('state', apply);
 api.on('tracks', l => { index(l); deck(); if (setupAt >= 0) drawSetup(); if (view.name !== 'lyrics' && !$('#main form')) render(); });

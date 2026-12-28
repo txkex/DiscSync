@@ -20,6 +20,7 @@ Music, artwork, lyrics and playlists, up to date every time you connect.
 - **Lyrics.** Synced lyrics travel with your songs, with optional lookup on [LRCLIB](https://lrclib.net).
 - **Two-way playlists.** Changes made on the Disc or in the app stay matched.
 - **Music player.** Synced lyrics, smart playlists, favorites, a sleep timer and listening stats.
+- **Built-in updates.** New versions install from inside the app.
 - **Read-only library access.** Conversion and artwork changes apply only to the copies on the Disc.
 
 | | |

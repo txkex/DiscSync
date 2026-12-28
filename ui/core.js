@@ -1,7 +1,7 @@
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 document.documentElement.dataset.os = api.platform;
-const OS = { win32: { name: 'Windows', tray: 'next to the clock' }, darwin: { name: 'macOS', tray: 'in the menu bar' } }[api.platform] || { name: 'the system', tray: 'in the system tray' };
+const OS = { win32: { name: 'Windows', tray: 'next to the clock', note: 'a Windows' }, darwin: { name: 'macOS', tray: 'in the menu bar' } }[api.platform] || { name: 'the system', tray: 'in the system tray' };
 const fold = s => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
 const cmp = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' }).compare;
 const time = s => `${Math.floor((s || 0) / 60)}:${String(Math.floor((s || 0) % 60)).padStart(2, '0')}`;

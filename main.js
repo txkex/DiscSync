@@ -16,6 +16,7 @@ const Firmware = require('./lib/firmware');
 const Convert = require('./lib/convert');
 const { Lyrics, lacks } = require('./lib/lyrics');
 const Lists = require('./lib/lists');
+const Update = require('./lib/update');
 const { readJson, writeJson } = require('./lib/store');
 
 // Memory: in the background the app runs without a window or graphics memory. Opening the window starts it normally.
@@ -35,7 +36,7 @@ if (!app.requestSingleInstanceLock()) app.exit();
 protocol.registerSchemesAsPrivileged([{ scheme: 'media', privileges: { secure: true, supportFetchAPI: true, stream: true, corsEnabled: true } }]);
 
 const SETTINGS = path.join(DATA, 'settings.json');
-const settings = Object.assign({ folders: [], discs: {}, tray: true, login: false, theme: 'system', color: 'cover', firmware: '', convert: '', choices: {}, setup: false, body: '', notify: 'all' }, readJson(SETTINGS, {}));
+const settings = Object.assign({ folders: [], discs: {}, tray: true, login: false, theme: 'system', color: 'cover', firmware: '', convert: '', choices: {}, setup: false, body: '', notify: 'all', updates: true }, readJson(SETTINGS, {}));
 for (const c of Object.values(settings.discs)) c.covers ??= c.lyrics; // these used to be one switch
 const guardLibrary = () => Guard.protect(settings.folders, [DATA]);
 guardLibrary();
@@ -66,6 +67,7 @@ function state() {
   return {
     folders: settings.folders, offline: library.offline(), tray: settings.tray, login: settings.login, theme: settings.theme, color: settings.color,
     firmware: settings.firmware, convert: settings.convert, setup: settings.setup, body: settings.body, notify: settings.notify, finding: lyrics.progress,
+    updates: settings.updates, version: app.getVersion(), update,
     scan, note, playlists, songs: library.tracks.size,
     devices: devices.map(d => {
       const cfg = settings.discs[d.serial];
@@ -135,7 +137,7 @@ async function preview(serial) {
 }
 
 async function requestSync(serial, { confirmed = false, manual = false } = {}) {
-  if (job) { again = true; return; }
+  if (job || update.step === 'installing') { again = true; return; }
   const cfg = settings.discs[serial];
   if (!cfg) return;
   job = { serial, progress: { phase: 'Checking…' }, abort: new AbortController() };
@@ -262,7 +264,7 @@ function shrinkCover(buf) {
 
 // Looks through the songs already on the card, then asks before changing any of them.
 async function scanCovers(serial) {
-  if (job || !settings.discs[serial]) return;
+  if (job || update.step === 'installing' || !settings.discs[serial]) return;
   job = { serial, progress: { phase: 'Checking covers…' }, abort: new AbortController() };
   push();
   let text, kind = 'ok', last = 0;
@@ -459,6 +461,7 @@ const setOption = (k, v) => {
   if (k === 'setup') settings.setup = !!v;
   if (k === 'notify' && ['all', 'problems', 'off'].includes(v)) settings.notify = v;
   if (k === 'firmware' || k === 'convert') { clearTimeout(previewTimer); previewTimer = setTimeout(async () => { for (const d of devices) await preview(d.serial); }, 200); }
+  if (k === 'updates') { settings.updates = !!v; if (v) checkUpdate(); }
   if (k === 'tray') settings.tray = !!v;
   if (k === 'login') { settings.login = !!v; openAtLogin(!!v); }
   saveSettings(); push();
@@ -480,7 +483,7 @@ on('favorite', (keys, yes) => {
 });
 on('played', k => { if (typeof k !== 'string') return; const s = stats[k] ||= {}; s.plays = (s.plays || 0) + 1; s.last = Date.now(); saveStats(); });
 on('lyrics', async id => { const t = byId(id); try { const own = t ? await Text.readLyrics(t) : '', l = t && !own && lyrics.find(t); return l ? await fs.promises.readFile(l.path, 'utf8') : own; } catch { return ''; } });
-const KEPT = ['theme', 'color', 'firmware', 'convert', 'body', 'notify', 'tray'];
+const KEPT = ['theme', 'color', 'firmware', 'convert', 'body', 'notify', 'tray', 'updates'];
 on('backup', async () => {
   const r = await dialog.showSaveDialog(showWin(), { title: 'Save backup', defaultPath: path.join(app.getPath('documents'), `DiscSync backup ${new Date().toLocaleDateString('sv')}.json`), filters: [{ name: 'DiscSync backup', extensions: ['json'] }] });
   if (r.canceled) return;
@@ -517,6 +520,50 @@ on('importPlaylist', async () => {
   say(`${songs} songs imported.${missing ? ` ${missing} aren't in your library.` : ''}`, missing ? 'warn' : 'ok');
 });
 
+// ---------- updates ----------
+// step: '' (nothing new), checking, ready (an update is waiting), downloading, waiting (for a sync), installing
+const KIND = Update.kindOf({ packaged: app.isPackaged }), UPDATES = path.join(DATA, 'update'), fetchUrl = (u, o) => net.fetch(u, o);
+let update = { step: '', self: !!KIND }, found = null, stopUpdate = null;
+const setUpdate = o => { update = { ...update, ...o }; push(); };
+async function checkUpdate(manual) {
+  if (!['', 'ready'].includes(update.step) || (!manual && !settings.updates)) return;
+  const was = update.step; setUpdate({ step: 'checking', error: '' });
+  try {
+    found = await Update.look(fetchUrl, app.getVersion(), KIND, process.env.DISCSYNC_UPDATES);
+    setUpdate({ step: found ? 'ready' : '', next: found?.version, checked: Date.now(), self: !!(KIND && (!found || found.file)) });
+  } catch { setUpdate({ step: was, error: manual ? "Couldn't check for updates. Check your internet connection." : '' }); }
+}
+async function installUpdate() {
+  if (update.step !== 'ready' || !found) return;
+  if (!KIND || !found.file) return shell.openExternal(Update.PAGE);
+  stopUpdate = new AbortController(); setUpdate({ step: 'downloading', done: 0, error: '' });
+  try {
+    let last = 0;
+    const file = await Update.download(fetchUrl, found.file, UPDATES, { signal: stopUpdate.signal, progress: p => { if (Date.now() - last > 250) { last = Date.now(); setUpdate({ done: p }); } } });
+    while (job) { if (update.step !== 'waiting') setUpdate({ step: 'waiting' }); await new Promise(r => setTimeout(r, 500)); stopUpdate.signal.throwIfAborted(); }
+    setUpdate({ step: 'installing' });
+    await Update.install(KIND, file);
+    quitting = true; if (Object.keys(stats).length) writeJson(STATS, stats); saveSettings(); app.exit(0);
+  } catch (e) {
+    const stopped = stopUpdate.signal.aborted || e.cancelled;
+    fs.rmSync(UPDATES, { recursive: true, force: true });
+    setUpdate({ step: 'ready', error: stopped ? '' : e.damaged ? 'The download was damaged. Try again.' : "The update didn't finish. Try again, or download it from GitHub." });
+    if (again) { again = false; for (const d of devices) { const c = settings.discs[d.serial]; if (c?.auto && c.started) requestSync(d.serial); } }
+  }
+}
+on('checkUpdate', () => checkUpdate(true));
+on('installUpdate', () => { installUpdate(); });
+on('stopUpdate', () => stopUpdate?.abort());
+on('releaseNotes', () => shell.openExternal(Update.PAGE));
+// Tidies up after an update, and notices when the app has moved so opening at sign-in keeps working.
+function settleUpdate() {
+  try { fs.rmSync(UPDATES, { recursive: true, force: true }); } catch {}
+  const now = app.getVersion(); if (!app.isPackaged) return;
+  if (settings.version && Update.newer(now, settings.version)) say(`Updated to DiscSync ${now}.`, 'ok');
+  if (settings.login && settings.exe && settings.exe !== SELF) openAtLogin(true);
+  if (settings.version !== now || settings.exe !== SELF) { settings.version = now; settings.exe = SELF; saveSettings(); }
+}
+
 // ---------- window ----------
 const overlay = () => ({ color: '#00000000', symbolColor: nativeTheme.shouldUseDarkColors ? '#e8e8ea' : '#3a3a3c', height: 52 });
 function createWindow(show) {
@@ -544,7 +591,7 @@ on('sound', yes => { soundOn = !!yes; clearTimeout(quietT); if (!soundOn) quietT
 // The file to start again. An AppImage runs from a temporary folder that goes away when the app closes.
 const SELF = process.env.APPIMAGE || process.execPath;
 // Restarting is the only way to hand graphics memory back. Never during a sync, a scan or a lyrics search.
-const busy = () => !!(job || scan || library.scanning || lyrics.progress);
+const busy = () => !!(job || ['downloading', 'waiting', 'installing'].includes(update.step) || scan || library.scanning || lyrics.progress);
 function restart(args) { quitting = true; writeJson(STATS, stats); saveSettings(); app.relaunch({ args, execPath: SELF }); app.exit(0); }
 let lightT;
 function lightLater() {
@@ -579,6 +626,7 @@ function trayMenu() {
     { label: 'Open DiscSync', click: showWin },
     { label: job ? 'Syncing…' : 'Sync now', enabled: !job && ready.length > 0, click: () => requestSync(ready[0].serial, { manual: true }) },
     { label: 'Eject Disc', enabled: !job && ready.length > 0, click: () => ejectDisc(ready[0].serial) },
+    ...(update.next ? [{ label: `Update to ${update.next}`, enabled: update.step === 'ready', click: () => { showWin(); installUpdate(); } }] : []),
     { type: 'separator' },
     { label: 'Quit', click: () => app.quit() },
   ]));
@@ -609,4 +657,5 @@ app.whenReady().then(() => {
   library.setFolders(settings.folders);
   if (settings.folders.length) startScan();
   pollDevices(true); setInterval(() => pollDevices(), 3000);
+  settleUpdate(); setTimeout(checkUpdate, 8000); setInterval(checkUpdate, 12 * 3600e3);
 });
