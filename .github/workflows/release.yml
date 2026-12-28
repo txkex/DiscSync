@@ -24,7 +24,18 @@ jobs:
         with: { node-version: 22 }
       - run: npm ci
       - run: npm test
+      - name: Get the AppImage tools
+        if: runner.os == 'Linux'
+        run: |
+          cd "$RUNNER_TEMP"
+          curl -sSfLO https://github.com/AppImage/appimagetool/releases/download/1.9.1/appimagetool-x86_64.AppImage
+          curl -sSfLO https://github.com/AppImage/type2-runtime/releases/download/20251108/runtime-x86_64
+          echo "ed4ce84f0d9caff66f50bcca6ff6f35aae54ce8135408b3fa33abfc3cb384eb0  appimagetool-x86_64.AppImage" | sha256sum -c
+          echo "2fca8b443c92510f1483a883f60061ad09b46b978b2631c807cd873a47ec260d  runtime-x86_64" | sha256sum -c
+          chmod +x appimagetool-x86_64.AppImage
+          echo "APPIMAGETOOL=$PWD/appimagetool-x86_64.AppImage" >> "$GITHUB_ENV"; echo "APPIMAGE_RUNTIME=$PWD/runtime-x86_64" >> "$GITHUB_ENV"
       - run: npm run build
+        env: { INSTALLER: 1 }
       - name: Sync to a real card (macOS)
         if: runner.os == 'macOS'
         run: |
@@ -62,10 +73,26 @@ jobs:
           (pgrep Xvfb || Xvfb :99 -screen 0 1600x1000x24) & sleep 2; export DISPLAY=:99
           DISCSYNC_DATA="$RUNNER_TEMP/p" discsync & sleep 12
           pgrep -f /opt/DiscSync/discsync > /dev/null; ls "$RUNNER_TEMP/p/browser"; pkill -f /opt/DiscSync/discsync; echo "::notice::installed app runs"
-      - name: Zip (Windows)
+          # The AppImage: starts in the background, and opening it again restarts it with a window.
+          cp dist/DiscSync-Linux-x64.AppImage "$RUNNER_TEMP/D.AppImage"; chmod +x "$RUNNER_TEMP/D.AppImage"; export DISCSYNC_DATA="$RUNNER_TEMP/a"
+          "$RUNNER_TEMP/D.AppImage" --hidden & sleep 8
+          pgrep -af 'app/discsync' | grep -v -- --type= | grep -- --hidden
+          "$RUNNER_TEMP/D.AppImage" & sleep 12
+          pgrep -af 'app/discsync' | grep -v -- --type= | tee now.txt; grep -q discsync now.txt; if grep -q -- --hidden now.txt; then exit 1; fi
+          pkill -f app/discsync; echo "::notice::AppImage runs and restarts"
+      - name: Install, run and uninstall (Windows)
         if: runner.os == 'Windows'
         shell: pwsh
-        run: Compress-Archive dist/DiscSync-win32-x64 dist/DiscSync-Windows-x64.zip
+        run: |
+          function Get-Main { Get-CimInstance Win32_Process -Filter "Name='DiscSync.exe'" | Where-Object { $_.CommandLine -notmatch '--type=' } }
+          $env:DISCSYNC_DATA = "$env:RUNNER_TEMP\p"; $home1 = "$env:LOCALAPPDATA\Programs\DiscSync"; $exe = "$home1\DiscSync.exe"; $lnk = "$env:APPDATA\Microsoft\Windows\Start Menu\Programs\DiscSync.lnk"
+          Start-Process dist\DiscSync-Windows-x64.exe /S -Wait
+          if (-not (Test-Path $exe)) { Get-ChildItem "$env:LOCALAPPDATA\Programs"; throw 'not installed' }; if (-not (Test-Path $lnk)) { throw 'no Start menu entry' }
+          Start-Process $exe '--hidden'; Start-Sleep 12; if ((Get-Main).CommandLine -notmatch '--hidden') { throw 'did not start' }
+          Start-Process $exe; Start-Sleep 15; $m = Get-Main; if (-not $m -or $m.CommandLine -match '--hidden') { throw 'did not reopen' }
+          $m | ForEach-Object { Stop-Process -Id $_.ProcessId -Force }; Start-Sleep 2
+          Start-Process (Get-ChildItem "$home1\Uninstall*.exe").FullName /S -Wait; Start-Sleep 8; if (Test-Path $exe) { throw 'not removed' }; if (Test-Path $lnk) { throw 'Start menu entry left' }
+          echo "::notice::installs, runs, reopens and uninstalls"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -76,10 +103,10 @@ jobs:
         with:
           name: app-${{ matrix.os }}
           path: |
-            dist/DiscSync-*.zip
+            dist/DiscSync-*.exe
             dist/DiscSync-*.dmg
             dist/DiscSync-*.deb
-            dist/DiscSync-*.tar.gz
+            dist/DiscSync-*.AppImage
           retention-days: 5
   release:
     if: startsWith(github.ref, 'refs/tags/v')
@@ -90,6 +117,6 @@ jobs:
     steps:
       - uses: actions/download-artifact@v4
         with: { pattern: app-*, merge-multiple: true, path: files }
-      - run: gh release create ${{ github.ref_name }} files/* --repo ${{ github.repository }} --title "DiscSync ${GITHUB_REF_NAME#v}" --notes "DiscSync is now available for macOS and Linux (beta), alongside Windows. See the README for installation and supported formats."
+      - run: gh release create ${{ github.ref_name }} files/* --repo ${{ github.repository }} --title "DiscSync ${GITHUB_REF_NAME#v}" --notes "DiscSync now comes with a Windows installer and a Linux AppImage. macOS and Linux versions are in beta. See the README for installation and supported formats."
         env:
           GH_TOKEN: ${{ github.token }}

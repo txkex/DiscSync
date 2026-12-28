@@ -541,9 +541,11 @@ function createWindow(show) {
 const APP_ID = 'DiscSync.App', ICON = path.join(process.resourcesPath || '', 'icon.ico');
 let soundOn = false, quietT;
 on('sound', yes => { soundOn = !!yes; clearTimeout(quietT); if (!soundOn) quietT = setTimeout(() => { if (win && !win.isVisible() && !soundOn) win.destroy(); }, 30000); });
+// The file to start again. An AppImage runs from a temporary folder that goes away when the app closes.
+const SELF = process.env.APPIMAGE || process.execPath;
 // Restarting is the only way to hand graphics memory back. Never during a sync, a scan or a lyrics search.
 const busy = () => !!(job || scan || library.scanning || lyrics.progress);
-function restart(args) { quitting = true; writeJson(STATS, stats); saveSettings(); app.relaunch({ args }); app.exit(0); }
+function restart(args) { quitting = true; writeJson(STATS, stats); saveSettings(); app.relaunch({ args, execPath: SELF }); app.exit(0); }
 let lightT;
 function lightLater() {
   clearTimeout(lightT); if (light || !app.isPackaged || quitting || !settings.tray) return;
@@ -567,7 +569,7 @@ function openAtLogin(on) {
   if (WIN || MAC) return app.setLoginItemSettings({ openAtLogin: on, args: ['--hidden'] });
   const dir = path.join(app.getPath('appData'), 'autostart'), f = path.join(dir, 'discsync.desktop');
   if (!on) return fs.rmSync(f, { force: true });
-  fs.mkdirSync(dir, { recursive: true }); fs.writeFileSync(f, `[Desktop Entry]\nType=Application\nName=DiscSync\nExec="${process.execPath}" --hidden\nIcon=discsync\n`);
+  fs.mkdirSync(dir, { recursive: true }); fs.writeFileSync(f, `[Desktop Entry]\nType=Application\nName=DiscSync\nExec="${SELF}" --hidden\nIcon=discsync\n`);
 }
 function trayMenu() {
   if (!tray) return;
