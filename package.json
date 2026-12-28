@@ -1,0 +1,29 @@
+{
+  "name": "discsync",
+  "productName": "DiscSync",
+  "version": "1.0.0",
+  "description": "Syncs your music library to a FiiO Snowsky Disc, on stock or modded firmware",
+  "author": "txkex",
+  "license": "MIT",
+  "homepage": "https://txkex.github.io/DiscSync/",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/txkex/DiscSync.git"
+  },
+  "main": "main.js",
+  "scripts": {
+    "start": "electron .",
+    "test": "node --test \"test/*.test.js\"",
+    "build": "node scripts/build.js"
+  },
+  "dependencies": {
+    "music-metadata": "^13.9.1",
+    "wasm-media-encoders": "^0.7.0"
+  },
+  "devDependencies": {
+    "@electron/packager": "^20.3.1",
+    "@fontsource-variable/familjen-grotesk": "^6.0.1",
+    "@fontsource-variable/instrument-sans": "^6.0.0",
+    "electron": "^45.8.2"
+  }
+}
