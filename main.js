@@ -626,7 +626,7 @@ function trayMenu() {
     { label: 'Open DiscSync', click: showWin },
     { label: job ? 'Syncing…' : 'Sync now', enabled: !job && ready.length > 0, click: () => requestSync(ready[0].serial, { manual: true }) },
     { label: 'Eject Disc', enabled: !job && ready.length > 0, click: () => ejectDisc(ready[0].serial) },
-    ...(update.next ? [{ label: `Update to ${update.next}`, enabled: update.step === 'ready', click: () => { showWin(); installUpdate(); } }] : []),
+    ...(update.next ? [{ label: `Update to ${update.next}`, enabled: update.step === 'ready', click: () => { installUpdate(); showWin(); } }] : []),
     { type: 'separator' },
     { label: 'Quit', click: () => app.quit() },
   ]));

@@ -9,12 +9,12 @@ if (what === 'age') {
   await asar.createPackage(dir, target); fs.rmSync(dir, { recursive: true }); fs.chmodSync(target, 0o644); process.exit();
 }
 const data = process.env.DISCSYNC_DATA; fs.mkdirSync(data, { recursive: true }); fs.writeFileSync(path.join(data, 'settings.json'), JSON.stringify({ folders: [], setup: true, body: 'blue', firmware: 'disco5', updates: false }));
-const file = fs.readFileSync(fresh), name = path.basename(fresh), digest = 'sha256:' + crypto.createHash('sha256').update(file).digest('hex'), bad = Buffer.from(file); bad[bad.length >> 1] ^= 1; let sent = 0;
+const file = fs.readFileSync(fresh), name = path.basename(fresh), digest = 'sha256:' + crypto.createHash('sha256').update(file).digest('hex'), bad = Buffer.from(file); bad[bad.length >> 1] ^= 1; let sent = 0, app;
 const server = http.createServer((q, r) => q.url === '/latest' ? r.end(JSON.stringify({ tag_name: 'v' + want, assets: [{ name, size: file.length, digest, browser_download_url: `http://127.0.0.1:${server.address().port}/file` }] })) : r.end(sent++ ? file : bad));
 await new Promise(r => server.listen(0, '127.0.0.1', r));
 const until = async (fn, label, secs = 60) => { for (const end = Date.now() + secs * 1000; Date.now() < end; await wait(400)) { const v = await Promise.resolve().then(fn).catch(() => 0); if (v) { console.log('ok:', label); return v; } } throw new Error('Never happened: ' + label); };
 try {
-  spawn(target, ['--remote-debugging-port=9333'], { env: { ...process.env, DISCSYNC_UPDATES: `http://127.0.0.1:${server.address().port}/latest` }, stdio: 'inherit', detached: true }).unref();
+  app = spawn(target, ['--remote-debugging-port=9333'], { env: { ...process.env, DISCSYNC_UPDATES: `http://127.0.0.1:${server.address().port}/latest` }, stdio: 'ignore', detached: true }); app.unref();
   const page = await until(async () => (await (await fetch('http://127.0.0.1:9333/json')).json()).find(t => t.type === 'page' && t.url.endsWith('index.html')), 'old version open');
   const ws = new WebSocket(page.webSocketDebuggerUrl), calls = new Map(); let id = 0; await new Promise((ok, no) => { ws.onopen = ok; ws.onerror = no; });
   ws.onmessage = m => { const d = JSON.parse(m.data); calls.get(d.id)?.(d.result?.result?.value); };
@@ -28,4 +28,4 @@ try {
   const seen = () => [data, path.join(os.homedir(), '.discsync')].map(d => { try { return JSON.parse(fs.readFileSync(path.join(d, 'settings.json'))).version; } catch {} });
   await until(() => seen().includes(want), 'new version installed and open', 100);
   console.log('UPDATED'); process.exit();
-} catch (e) { console.log('FAILED', e.message); process.exit(1); }
+} catch (e) { console.log('FAILED', e.message); try { process.kill(process.platform === 'win32' ? app.pid : -app.pid); } catch {} process.exit(1); }

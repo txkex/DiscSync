@@ -13,7 +13,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-latest, macos-latest, macos-15-intel, ubuntu-latest]
+        os: [windows-latest, macos-15, macos-15-intel, ubuntu-latest]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 20
     defaults:
@@ -83,6 +83,7 @@ jobs:
           pkill -f app/discsync; echo "::notice::AppImage runs and restarts"
       - name: Update the installed app (macOS)
         if: runner.os == 'macOS'
+        timeout-minutes: 5
         run: |
           app=/Applications/DiscSync.app; node scripts/check-update.mjs age $app/Contents/Resources/app.asar; codesign --force --deep --sign - $app
           DISCSYNC_DATA="$RUNNER_TEMP/u" node scripts/check-update.mjs run $app/Contents/MacOS/DiscSync dist/*.dmg | tee u.txt
@@ -90,7 +91,9 @@ jobs:
           grep -q UPDATED u.txt; echo "::notice::updates itself"
       - name: Update the installed app (Linux)
         if: runner.os == 'Linux'
+        timeout-minutes: 7
         run: |
+          sudo apt-get install -qy pkexec
           echo 'polkit.addRule(function(a){if(a.id=="org.freedesktop.policykit.exec")return polkit.Result.YES;});' | sudo tee /etc/polkit-1/rules.d/01-check.rules; sudo systemctl restart polkit
           (pgrep Xvfb || Xvfb :99 -screen 0 1600x1000x24) & sleep 2; export DISPLAY=:99
           sudo "$(which node)" scripts/check-update.mjs age /opt/DiscSync/resources/app.asar

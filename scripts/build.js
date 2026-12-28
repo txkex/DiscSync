@@ -43,7 +43,7 @@ const os = process.platform, arch = process.env.ARCH || process.arch;
     const entry = `[Desktop Entry]\nType=Application\nName=DiscSync\nComment=${description}\nExec=discsync\nIcon=discsync\nCategories=AudioVideo;Audio;\nStartupWMClass=DiscSync\n`;
     fs.writeFileSync(at('usr/share/applications/discsync.desktop'), entry);
     const kb = execFileSync('du', ['-sk', deb]).toString().split('\t')[0];
-    fs.writeFileSync(at('DEBIAN/control'), `Package: discsync\nVersion: ${version}\nArchitecture: amd64\nMaintainer: txkex <84872863+txkex@users.noreply.github.com>\nInstalled-Size: ${kb}\nSection: sound\nPriority: optional\nHomepage: ${homepage}\nDepends: libgtk-3-0 | libgtk-3-0t64, libnss3, libgbm1, libasound2 | libasound2t64, util-linux\nRecommends: udisks2\nDescription: ${description}\n`);
+    fs.writeFileSync(at('DEBIAN/control'), `Package: discsync\nVersion: ${version}\nArchitecture: amd64\nMaintainer: txkex <84872863+txkex@users.noreply.github.com>\nInstalled-Size: ${kb}\nSection: sound\nPriority: optional\nHomepage: ${homepage}\nDepends: libgtk-3-0 | libgtk-3-0t64, libnss3, libgbm1, libasound2 | libasound2t64, util-linux\nRecommends: udisks2, pkexec | policykit-1\nDescription: ${description}\n`);
     run('dpkg-deb', '--root-owner-group', '--build', deb, path.join(out, 'DiscSync-Linux-x64.deb'));
     // The AppImage: one file that runs on most Linux systems. APPIMAGETOOL and APPIMAGE_RUNTIME point at the downloaded tools.
     if (process.env.APPIMAGETOOL) {
