@@ -6,7 +6,7 @@
 **Music library sync for the FiiO Snowsky Disc.**<br>
 Music, artwork, lyrics and playlists, up to date every time you connect.
 
-[**Download for Windows**](https://github.com/txkex/DiscSync/releases/latest/download/DiscSync-Windows-x64.zip) &nbsp; [Website](https://txkex.github.io/DiscSync/) &nbsp; [Support](https://github.com/txkex/DiscSync/issues)
+[**Download**](https://github.com/txkex/DiscSync/releases/latest) &nbsp; [Website](https://txkex.github.io/DiscSync/) &nbsp; [Support](https://github.com/txkex/DiscSync/issues)
 
 <img src="docs/img/home.webp" width="900" alt="DiscSync's home page, with the Disc as the player on the left">
 </div>
@@ -29,11 +29,21 @@ Music, artwork, lyrics and playlists, up to date every time you connect.
 
 ## Install
 
-1. [Download the latest release](https://github.com/txkex/DiscSync/releases/latest/download/DiscSync-Windows-x64.zip) and extract it.
-2. Run `DiscSync.exe`. If Windows SmartScreen appears, select **More info**, then **Run anyway**. Releases are not code-signed.
-3. Follow the setup to choose your firmware, music folder and Disc.
+| System | Download |
+|---|---|
+| Windows 10 and 11, 64-bit | [DiscSync-Windows-x64.zip](https://github.com/txkex/DiscSync/releases/latest/download/DiscSync-Windows-x64.zip) |
+| macOS MACMIN or later, Apple silicon (beta) | [DiscSync-macOS-AppleSilicon.dmg](https://github.com/txkex/DiscSync/releases/latest/download/DiscSync-macOS-AppleSilicon.dmg) |
+| macOS MACMIN or later, Intel (beta) | [DiscSync-macOS-Intel.dmg](https://github.com/txkex/DiscSync/releases/latest/download/DiscSync-macOS-Intel.dmg) |
+| Ubuntu, Debian and similar, 64-bit (beta) | [DiscSync-Linux-x64.deb](https://github.com/txkex/DiscSync/releases/latest/download/DiscSync-Linux-x64.deb) |
+| Other Linux systems, 64-bit (beta) | [DiscSync-Linux-x64.tar.gz](https://github.com/txkex/DiscSync/releases/latest/download/DiscSync-Linux-x64.tar.gz) |
 
-**Requirements:** 64-bit Windows 10 or 11, and a memory card formatted as exFAT or FAT32.
+The memory card must be formatted as exFAT or FAT32. Releases are not code-signed, so Windows and macOS ask for confirmation on first launch.
+
+- **Windows:** Extract the zip and run `DiscSync.exe`. If SmartScreen appears, select **More info**, then **Run anyway**.
+- **macOS:** Open the disk image and drag DiscSync to Applications. After the first launch attempt, go to **System Settings**, **Privacy & Security**, and select **Open Anyway**.
+- **Linux:** Install the `.deb` with `sudo apt install ./DiscSync-Linux-x64.deb`, or extract the archive and run `discsync`.
+
+The macOS and Linux versions are in beta. They are tested with exFAT cards, but not yet with a connected Disc. Please [report any problems](https://github.com/txkex/DiscSync/issues).
 
 ## Supported formats
 

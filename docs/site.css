@@ -20,3 +20,5 @@ footer { display: flow-root; background: var(--navy); color: #9fb0bd; font-size:
 @media (max-width: 820px) { body { font-size: 17px; } .hero, .feature { grid-template-columns: minmax(0, 1fr); } .flip > div { order: 0; } .hero { padding-bottom: 48px; } nav { gap: 18px; } .stand { --s: min(66vw, 320px); } }
 @media (max-width: 440px) { nav a:not(:last-child) { display: none; } }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; scroll-behavior: auto !important; } }
+.systems { list-style: none; padding: 0; margin: 40px 0 28px; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 40px; } .systems li { border-top: 1px solid #ffffff2e; padding-top: 20px; } .systems h3 { font: 700 26px Familjen, sans-serif; margin: 0; } .systems small { font: 500 15px Instrument, sans-serif; color: #b6c4cf; margin-left: 6px; } .systems p { margin: 6px 0 20px; font-size: 16px; } .systems .btn { padding: 12px 18px; margin: 0 6px 8px 0; font-size: 16px; }
+@media (max-width: 820px) { .systems { grid-template-columns: minmax(0, 1fr); gap: 28px; } }

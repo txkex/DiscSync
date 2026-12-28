@@ -31,7 +31,8 @@ jobs:
           hdiutil create -size 2g -fs ExFAT -volname DISC -type SPARSE "$RUNNER_TEMP/card"
           hdiutil attach "$RUNNER_TEMP/card.sparseimage"
           mkdir -p shots
-          DISCSYNC_TEST_DISK=1 DISCSYNC_DATA="$RUNNER_TEMP/t/data" SHOTS=shots npx electron scripts/check.js
+          DISCSYNC_TEST_DISK=1 DISCSYNC_DATA="$RUNNER_TEMP/t/data" SHOTS=shots npx electron scripts/check.js 2>&1 | tee check.txt || true
+          grep -E '^(ok:|card:|FAILED|ALL GOOD)' check.txt | sed "s/^/::notice::/"; grep -q 'ALL GOOD' check.txt
       - name: Sync to a real card (Linux)
         if: runner.os == 'Linux'
         run: |
@@ -42,8 +43,9 @@ jobs:
           if sudo modprobe exfat; then mkfs.exfat -L DISC "$RUNNER_TEMP/card.img"; else mkfs.vfat -F 32 -n DISC "$RUNNER_TEMP/card.img"; fi
           dev=$(sudo losetup -f --show "$RUNNER_TEMP/card.img"); sleep 2
           udisksctl mount -b "$dev"; lsblk -o PATH,TYPE,MOUNTPOINT,FSTYPE,UUID "$dev"
-          mkdir -p shots
-          DISCSYNC_TEST_DISK=1 DISCSYNC_DATA="$RUNNER_TEMP/t/data" SHOTS=shots xvfb-run -a npx electron --no-sandbox scripts/check.js
+          mkdir -p shots; Xvfb :99 -screen 0 1600x1000x24 & sleep 2; export DISPLAY=:99
+          DISCSYNC_TEST_DISK=1 DISCSYNC_DATA="$RUNNER_TEMP/t/data" SHOTS=shots npx electron --no-sandbox scripts/check.js 2>&1 | tee check.txt || true
+          grep -E '^(ok:|card:|FAILED|ALL GOOD)' check.txt | sed "s/^/::notice::/"; grep -q 'ALL GOOD' check.txt
       - name: Start the installed app (macOS)
         if: runner.os == 'macOS'
         run: |
@@ -51,12 +53,14 @@ jobs:
           codesign --verify --deep --strict /Applications/DiscSync.app
           DISCSYNC_DATA="$RUNNER_TEMP/p" /Applications/DiscSync.app/Contents/MacOS/DiscSync & sleep 12
           kill -0 $!; ls "$RUNNER_TEMP/p/browser"; kill $!
+          echo "::notice::installed app runs, needs macOS $(defaults read /Applications/DiscSync.app/Contents/Info LSMinimumSystemVersion)"
       - name: Start the installed app (Linux)
         if: runner.os == 'Linux'
         run: |
           sudo apt-get install -qy ./dist/DiscSync-Linux-x64.deb
-          DISCSYNC_DATA="$RUNNER_TEMP/p" xvfb-run -a discsync & sleep 12
-          pgrep -f /opt/DiscSync/discsync > /dev/null; ls "$RUNNER_TEMP/p/browser"; pkill -f /opt/DiscSync/discsync
+          (pgrep Xvfb || Xvfb :99 -screen 0 1600x1000x24) & sleep 2; export DISPLAY=:99
+          DISCSYNC_DATA="$RUNNER_TEMP/p" discsync & sleep 12
+          pgrep -f /opt/DiscSync/discsync > /dev/null; ls "$RUNNER_TEMP/p/browser"; pkill -f /opt/DiscSync/discsync; echo "::notice::installed app runs"
       - name: Zip (Windows)
         if: runner.os == 'Windows'
         shell: pwsh
@@ -85,6 +89,6 @@ jobs:
     steps:
       - uses: actions/download-artifact@v4
         with: { pattern: app-*, merge-multiple: true, path: files }
-      - run: gh release create ${{ github.ref_name }} files/* --repo ${{ github.repository }} --title "DiscSync ${GITHUB_REF_NAME#v}" --notes "For Windows, macOS and Linux. See the README for installation and supported formats."
+      - run: gh release create ${{ github.ref_name }} files/* --repo ${{ github.repository }} --title "DiscSync ${GITHUB_REF_NAME#v}" --notes "DiscSync is now available for macOS and Linux (beta), alongside Windows. See the README for installation and supported formats."
         env:
           GH_TOKEN: ${{ github.token }}

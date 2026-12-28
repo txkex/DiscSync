@@ -2,6 +2,9 @@
 const st = { body: 'blue' };
 const BODIES = [['black', 'Black', '#4a4b4f'], ['blue', 'Blue', '#76c4c9'], ['pink', 'Pink', '#e8acaf'], ['white', 'White', '#eef0f2']];
 function start() {
+  // On a Mac or Linux computer, the main button leads to the choices further down.
+  const os = navigator.platform, main = document.querySelector('#main-download');
+  if (/^Mac/.test(os) || (/Linux/.test(os) && !/Android/.test(navigator.userAgent))) { main.href = '#download'; main.textContent = /^Mac/.test(os) ? 'Download for macOS' : 'Download for Linux'; }
   const stand = document.querySelector('#disc'), picker = document.querySelector('.picker'); let cover = 0, timer;
   stand.innerHTML = Model.html(); Model.mount(stand);
   const face = stand.querySelector('.face'), ring = stand.querySelector('circle');
