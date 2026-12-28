@@ -1,4 +1,5 @@
-# Tests every push on Windows, macOS and Linux. A version tag (v1.0.0) also publishes the builds as a release.
+# Tests every push on Windows, macOS and Linux. A version tag (v1.0.0) publishes the files that already passed on main for
+# that commit, so push the tag once main has passed. To try again, run this by hand with the tag's name.
 name: Test and release
 on:
   push:
@@ -6,10 +7,14 @@ on:
     paths-ignore: ['docs/**', '**.md', LICENSE]
     tags: ['v*']
   pull_request:
+  workflow_dispatch:
+    inputs:
+      tag: { description: 'Version tag to publish, such as v1.2.0', required: true }
 permissions:
   contents: read
 jobs:
   build:
+    if: github.event_name != 'workflow_dispatch' && github.ref_type == 'branch' || github.event_name == 'pull_request'
     strategy:
       fail-fast: false
       matrix:
@@ -136,19 +141,23 @@ jobs:
             dist/DiscSync-*.AppImage
           retention-days: 5
   release:
-    if: startsWith(github.ref, 'refs/tags/v')
-    needs: build
+    if: github.event_name == 'workflow_dispatch' || github.ref_type == 'tag' && github.event_name == 'push'
     runs-on: ubuntu-latest
     permissions:
       contents: write
+      actions: read
     steps:
-      - uses: actions/download-artifact@v8
-        with: { pattern: app-*, merge-multiple: true, path: files }
       # The tag's message is the release notes.
       - run: |
-          gh api "repos/$REPO/git/tags/$(gh api "repos/$REPO/git/ref/tags/$TAG" --jq .object.sha)" --jq .message > notes.md
-          gh release create "$TAG" files/* --repo "$REPO" --title "DiscSync ${TAG#v}" --notes-file notes.md
+          tag=$(gh api "repos/$REPO/git/ref/tags/$TAG" --jq .object.sha); gh api "repos/$REPO/git/tags/$tag" > tag.json
+          jq -r .message tag.json > notes.md; sha=$(jq -r .object.sha tag.json)
+          run=$(gh api "repos/$REPO/actions/workflows/release.yml/runs?head_sha=$sha&branch=main&event=push&status=success" --jq '.workflow_runs[0].id // empty')
+          if [ -z "$run" ]; then echo "::error::$sha has not passed on main yet"; exit 1; fi
+          gh run download "$run" --repo "$REPO" --pattern 'app-*' --dir parts; mkdir files; find parts -type f -exec mv {} files/ \;
+          ls -l files; [ "$(ls files | wc -l)" = 5 ]; (cd files && sha256sum *)
+          gh release create "$TAG" files/* --repo "$REPO" --verify-tag --title "DiscSync ${TAG#v}" --notes-file notes.md
+          echo "::notice::published the files from run $run"
         env:
           GH_TOKEN: ${{ github.token }}
-          TAG: ${{ github.ref_name }}
+          TAG: ${{ inputs.tag || github.ref_name }}
           REPO: ${{ github.repository }}
