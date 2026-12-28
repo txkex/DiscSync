@@ -24,6 +24,7 @@ const os = process.platform, arch = process.env.ARCH || process.arch;
     run('hdiutil', 'create', '-volname', 'DiscSync', '-srcfolder', stage, '-ov', '-format', 'UDZO', path.join(out, `DiscSync-macOS-${arch === 'arm64' ? 'AppleSilicon' : 'Intel'}.dmg`));
   }
   if (os === 'linux') {
+    fs.chmodSync(dir, 0o755); // it starts as a private temp folder, which other users could not open once installed
     run('tar', '-czf', path.join(out, 'DiscSync-Linux-x64.tar.gz'), '-C', out, path.basename(dir));
     const deb = path.join(out, 'deb'), at = (...p) => { const f = path.join(deb, ...p); fs.mkdirSync(path.dirname(f), { recursive: true }); return f; };
     fs.rmSync(deb, { recursive: true, force: true });

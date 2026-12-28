@@ -58,6 +58,7 @@ jobs:
         if: runner.os == 'Linux'
         run: |
           sudo apt-get install -qy ./dist/DiscSync-Linux-x64.deb
+          stat -c '::notice::%A %U %n' /opt/DiscSync /opt/DiscSync/discsync /opt/DiscSync/chrome-sandbox
           (pgrep Xvfb || Xvfb :99 -screen 0 1600x1000x24) & sleep 2; export DISPLAY=:99
           DISCSYNC_DATA="$RUNNER_TEMP/p" discsync & sleep 12
           pgrep -f /opt/DiscSync/discsync > /dev/null; ls "$RUNNER_TEMP/p/browser"; pkill -f /opt/DiscSync/discsync; echo "::notice::installed app runs"
