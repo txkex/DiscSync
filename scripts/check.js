@@ -15,7 +15,8 @@ app.whenReady().then(async () => {
   await wait(1500); const w = BrowserWindow.getAllWindows()[0], js = c => w.webContents.executeJavaScript(`(async()=>{${c}})()`);
   w.webContents.on('console-message', e => console.log('page:', e.message));
   const until = async (c, what) => { for (let i = 0; i < 100; i++) { if (await js(`return !!(${c})`)) return console.log('ok:', what); await wait(300); } throw new Error('Never happened: ' + what); };
-  const shot = async n => { await wait(900); if (SHOTS) fs.writeFileSync(path.join(SHOTS, `${process.platform}-${process.arch}-${n}.png`), (await w.webContents.capturePage()).toPNG()); };
+  // Pictures are a bonus: a machine without graphics may refuse, and that says nothing about syncing.
+  const shot = async n => { await wait(900); if (SHOTS) try { fs.writeFileSync(path.join(SHOTS, `${process.platform}-${process.arch}-${n}.png`), (await w.webContents.capturePage()).toPNG()); } catch (e) { console.log('no picture of', n, e.message); } };
   try {
     await until('tracks.length === 5 && !st.scan', 'library read'); await until('st.devices.length === 1', 'card found');
     const d = await js('return st.devices[0]'); console.log('card:', d.fs, d.size, d.free, d.label); assert(['exFAT', 'FAT32'].includes(d.fs)); assert(d.size > 1e9 && d.free > 0);

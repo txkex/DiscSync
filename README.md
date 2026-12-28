@@ -32,8 +32,8 @@ Music, artwork, lyrics and playlists, up to date every time you connect.
 | System | Download |
 |---|---|
 | Windows 10 and 11, 64-bit | [DiscSync-Windows-x64.zip](https://github.com/txkex/DiscSync/releases/latest/download/DiscSync-Windows-x64.zip) |
-| macOS MACMIN or later, Apple silicon (beta) | [DiscSync-macOS-AppleSilicon.dmg](https://github.com/txkex/DiscSync/releases/latest/download/DiscSync-macOS-AppleSilicon.dmg) |
-| macOS MACMIN or later, Intel (beta) | [DiscSync-macOS-Intel.dmg](https://github.com/txkex/DiscSync/releases/latest/download/DiscSync-macOS-Intel.dmg) |
+| macOS 13 or later, Apple silicon (beta) | [DiscSync-macOS-AppleSilicon.dmg](https://github.com/txkex/DiscSync/releases/latest/download/DiscSync-macOS-AppleSilicon.dmg) |
+| macOS 13 or later, Intel (beta) | [DiscSync-macOS-Intel.dmg](https://github.com/txkex/DiscSync/releases/latest/download/DiscSync-macOS-Intel.dmg) |
 | Ubuntu, Debian and similar, 64-bit (beta) | [DiscSync-Linux-x64.deb](https://github.com/txkex/DiscSync/releases/latest/download/DiscSync-Linux-x64.deb) |
 | Other Linux systems, 64-bit (beta) | [DiscSync-Linux-x64.tar.gz](https://github.com/txkex/DiscSync/releases/latest/download/DiscSync-Linux-x64.tar.gz) |
 
