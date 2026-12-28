@@ -9,5 +9,10 @@ function start() {
   picker.innerHTML = BODIES.map(([v, n, c]) => `<label><input type="radio" name="body" value="${v}" ${v === 'blue' ? 'checked' : ''}><i style="background:${c}"></i><span>${n}</span></label>`).join('');
   // Picking a color spins the Disc round once and repaints the page to match.
   picker.onchange = e => { const v = e.target.value; clearTimeout(timer); Model.set('cycle'); document.documentElement.dataset.body = v; show(cover + 1); Model.set('sway', v); };
-  show(0); Model.set('cycle', 'pink'); timer = setTimeout(() => Model.set('sway', 'blue'), 1500);
+  show(0);
+  // Wait for the Disc's pictures, so it never appears half drawn.
+  Promise.all([...stand.querySelectorAll('img')].map(i => i.decode().catch(() => {}))).then(() => {
+    stand.classList.add('ready'); if (st.body !== 'blue' || document.documentElement.dataset.body !== 'blue') return;
+    Model.set('cycle', 'pink'); timer = setTimeout(() => Model.set('sway', 'blue'), 1500);
+  });
 }
