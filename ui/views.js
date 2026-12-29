@@ -90,7 +90,7 @@ function homeView() {
     ${strip('More new music', fresh.slice(5, 17))}${strip('Played lately', back)}${strip('On repeat', most)}${strip('Not played yet', picks.map(k => albumBy.get(k)))}
     <div class="check"><span>${heard ? `${count(heard, 'play')} so far` : 'Your top songs, artists and albums'}</span><button class="btn" data-a="stats">Listening stats</button></div>
     ${dup || nolrc ? `<div class="check"><span>${[dup && count(dup, 'possible duplicate'), nolrc && `${count(nolrc, 'song')} without lyrics`].filter(Boolean).join(' and ')}</span><button class="btn" data-a="tidy">Review</button></div>` : ''}</div></div>`);
-  r.onclick = e => { const a = e.target.dataset.a; if (a === 'play') play(ids(top.tracks), 0); if (a === 'shuffle') playShuffled(ids(top.tracks)); if (a === 'tidy') go({ name: 'tidy' }); if (a === 'stats') go({ name: 'stats' }); if (a === 'pick') { api.updateDisc(d.serial, { albums: [...d.cfg.albums, top.key] }); toast('Will be added at next sync'); } };
+  r.onclick = e => { const a = e.target.dataset.a; if (a === 'play') play(ids(top.tracks), 0); if (a === 'shuffle') playShuffled(ids(top.tracks)); if (a === 'tidy') go({ name: 'tidy', tab: 'dups' }); if (a === 'stats') go({ name: 'stats' }); if (a === 'pick') { api.updateDisc(d.serial, { albums: [...d.cfg.albums, top.key] }); toast('Will be added at next sync'); } };
   onCards(r); return r;
 }
 
@@ -167,11 +167,73 @@ function duplicates() {
   dupCache = []; for (const g of m.values()) { if (g.length < 2) continue; g.sort((a, b) => a.duration - b.duration); let run = [g[0]]; for (let i = 1; i <= g.length; i++) { if (g[i] && g[i].duration - run.at(-1).duration < 2) run.push(g[i]); else { if (run.length > 1) dupCache.push(run); run = [g[i]]; } } }
   dupFor = tracks; return dupCache.sort((a, b) => cmp(a[0].artist, b[0].artist));
 }
+// Which copy to keep: lossless first, then the one on the fuller album, then the better quality.
+const LOSSY = new Set(['MP3', 'AAC', 'OGG', 'OPUS', 'WMA']), rankOf = t => [LOSSY.has(t.ext) ? 0 : 1, albumBy.get(t.key).tracks.length, t.bits * t.rate, t.size];
+const bestOf = g => [...g].sort((a, b) => { const x = rankOf(a), y = rankOf(b), i = x.findIndex((v, n) => v !== y[n]); return i < 0 ? 0 : y[i] - x[i]; })[0];
+let dupPick = {};
+const dupDone = g => g.some(t => t.id in dupPick);
+async function pickDups(list, all) {
+  if (!list.length || !await api.tidyDups(list, all)) return;
+  for (const [kept, l] of list) for (const id of l) dupPick[id] = kept && id !== kept ? kept : '';
+  render();
+}
+function dupPage() {
+  const d = match(duplicates().map(g => ({ g, find: g[0].find }))).map(x => x.g), open = d.filter(g => !dupDone(g)), off = d.flat().filter(t => dupPick[t.id]);
+  const r = el(`<div class="page fixes"><div class="top2"><div><h1>Duplicates</h1><p class="sub">Pick the copy that goes on your Disc. Nothing is deleted on this computer.${off.length ? ` ${count(off.length, 'song')} left out, ${size(off.reduce((n, t) => n + t.size, 0))}.` : ''}</p></div>${open.length > 1 ? `<button class="btn" data-all="1">Keep best of all ${open.length.toLocaleString()}</button>` : ''}</div>
+    ${d.length ? '' : '<p class="sub" style="margin-top:24px">No duplicates.</p>'}${d.slice(0, 300).map((g, i) => { const both = dupDone(g) && !g.some(t => dupPick[t.id]); return `<section class="group"><div class="top2"><div><p class="to"><b>${esc(g[0].title)}</b></p><p class="sub">${esc(g[0].artist)}</p></div><span class="two"><button class="btn ${both ? 'sel' : ''}" aria-pressed="${both}" data-g="${i}" data-k="">Keep all</button></span></div>
+    ${g.map(t => { const out = !!dupPick[t.id], kept = !out && g.some(x => dupPick[x.id] === t.id); return `<div class="fix ${out ? 'out' : ''}"><img src="${artOf(t)}" alt="" loading="lazy"><span><b>${esc(t.album)}</b><small>${out ? 'Left off the Disc, ' : ''}${t.ext}${t.bits ? ` ${t.bits}-bit ${t.rate / 1000} kHz` : ''}, ${size(t.size)}, ${count(albumBy.get(t.key).tracks.length, 'song')} on album</small></span><span class="two"><button class="btn" data-id="${t.id}">Show in folder</button><button class="btn ${kept ? 'go' : ''}" aria-pressed="${kept}" data-g="${i}" data-k="${t.id}">Keep this</button></span></div>`; }).join('')}</section>`; }).join('')}${d.length > 300 ? `<p class="sub" style="margin-top:16px">${(d.length - 300).toLocaleString()} more. Search to find one.</p>` : ''}</div>`);
+  r.onclick = e => { const x = e.target.dataset; if (x.id) api.reveal(x.id); if (x.all) pickDups(open.map(g => [bestOf(g).id, ids(g)]), true); if (x.g) pickDups([[x.k || null, ids(d[x.g])]]); }; return r;
+}
+function lrcPage() {
+  const l = match(tracks.filter(t => !t.lrc)).sort((a, b) => !!a.miss - !!b.miss || b.added - a.added), todo = l.filter(t => !t.miss);
+  const r = el(`<div class="page fixes"><div class="top2"><div><h1>Without lyrics</h1><p class="sub" id="lp"></p></div>${todo.length > 1 ? `<button class="btn go" data-a="find">Find lyrics for ${todo.length.toLocaleString()}</button>` : ''}<button class="btn" data-a="stop">Stop</button></div>
+    ${l.length ? `<section class="group">${l.slice(0, 300).map(t => `<div class="fix"><img src="${artOf(t)}" alt="" loading="lazy"><span><b>${esc(t.title)}</b><small>${esc(`${t.artist}, ${t.album}`)}${t.miss ? ', none found' : ''}</small></span><button class="btn" data-id="${t.id}">${t.miss ? 'Try again' : 'Find'}</button></div>`).join('')}</section>${l.length > 300 ? `<p class="sub" style="margin-top:16px">${(l.length - 300).toLocaleString()} more</p>` : ''}` : ''}</div>`);
+  r.onclick = e => { const x = e.target.dataset; if (x.id) api.tidyLyrics([x.id]); if (x.a === 'find') api.tidyLyrics(ids(todo)); if (x.a === 'stop') api.stopLyrics(); };
+  redraw = () => { const f = st.finding; r.querySelector('#lp').textContent = f ? `Searching, ${f.done.toLocaleString()} of ${f.total.toLocaleString()} songs, ${f.found.toLocaleString()} found` : l.length ? 'Searches lrclib.net. Lyrics go on your Disc, not in your music folder.' : 'Every song has lyrics.'; r.querySelectorAll('.btn').forEach(b => { if (b.dataset.a === 'stop') b.hidden = !f; else if (b.dataset.a === 'find') b.hidden = !!f; else b.disabled = !!f; }); };
+  return r;
+}
+// Suggested artist names. What is picked here goes on the Disc's copies at the next sync.
+let fixes = null, fixesFor = null, fixArtist = null, fixShow = 'all';
+const WHY = { 'Missing album artist': 'missing', 'Feature in album artist': 'has a guest in it', Spelling: 'other spelling' };
+const FIELD = { artist: 'Artist', albumartist: 'Album artist' }, joined = a => a.join('; ');
+function loadFixes() { const f = fixesFor = tracks; api.tidy().then(l => { if (f !== tracks) return; dupPick = l.dups; fixes = l.names.filter(s => byId.has(s.id)); if (view.name === 'tidy') render(); }); }
+const ownNames = {}, tagPicks = {}; // typed names and the tag to change, by group
+const groupKey = s => JSON.stringify([s.field, s.from, s.to, s.reason, s.artist]), sameNames = (a, b) => joined(a) === joined(b);
+const typedFor = s => { const k = groupKey(s), l = (ownNames[k] ?? joined((fixes || []).find(x => x.own && groupKey(x) === k)?.own || [])).split(';').map(x => x.trim()).filter(Boolean); return l.length && !sameNames(l, s.to) ? l : null; };
+const tagFor = s => { const k = groupKey(s); return tagPicks[k] ?? (fixes || []).find(x => x.tag && groupKey(x) === k)?.tag ?? s.field; };
+// What a picked song will get, in words.
+function outcome(s) {
+  const tag = s.tag || s.field, now = joined(s.own || s.to), art = !s.own && s.artist ? joined(s.artist) : now, out = [];
+  if (tag !== 'artist') out.push(`Album artist becomes <b>${esc(now)}</b>`);
+  if (tag !== 'albumartist' || (!s.tag && s.artist)) out.push(`Artist becomes <b>${esc(s.field === 'artist' ? now : s.tag ? art : joined(s.artist))}</b>`);
+  return out.join('. ');
+}
+async function pickFixes(list, change) {
+  if (!list.length) return;
+  const picks = list.map(s => [s.id, s.field, change ? typedFor(s) : null, change ? tagFor(s) : null]);
+  if (!await api.tidySet(picks, change)) return;
+  list.forEach((s, i) => { const own = picks[i][2], tag = picks[i][3]; s.on = change && !(own && tag === s.field && sameNames(own, s.from)); s.keep = !s.on; if (s.on && own) s.own = own; else delete s.own; if (s.on && tag !== s.field) s.tag = tag; else delete s.tag; }); render();
+}
 function tidyView() {
-  const d = match(duplicates().map(g => ({ g, find: g[0].find }))).map(x => x.g), waste = d.reduce((n, g) => n + g.reduce((s, t) => s + t.size, 0) - Math.max(...g.map(t => t.size)), 0);
-  const r = el(`<div class="scroll"><div class="page"><h1>Tidy up</h1><p class="sub">Same artist, title and length. Often a single and its album version.</p><h2>${count(d.length, 'possible duplicate')}, ${size(waste)}</h2>${d.slice(0, 300).map(g => `<div class="dup"><b>${esc(g[0].title)}</b> by ${esc(g[0].artist)}${g.map(t => `<div><span>${esc(t.album)}, ${t.ext} ${t.bits ? `${t.bits}-bit ${t.rate / 1000} kHz` : ''}, ${size(t.size)}</span><button class="btn" data-id="${t.id}">Show in folder</button></div>`).join('')}</div>`).join('')}
-    <h2>${count(tracks.filter(t => !t.lrc).length, 'song')} without lyrics</h2><button class="btn" data-a="lrc">Show songs</button></div></div>`);
-  r.onclick = e => { if (e.target.dataset.id) api.reveal(e.target.dataset.id); if (e.target.dataset.a) { filter = 'nolrc'; go({ name: 'songs' }); } }; return r;
+  if (fixesFor !== tracks) loadFixes();
+  const w = words(), all = (fixes || []).filter(s => byId.has(s.id)), hit = all.filter(s => (fixShow === 'all' || s.likely === (fixShow === 'likely')) && w.every(q => byId.get(s.id).find.includes(q) || fold(joined(s.to)).includes(q)));
+  const heading = new Map(all.filter(s => s.field === 'albumartist').map(s => [s.id, s.to[0]])), by = new Map();
+  for (const s of hit) { const a = heading.get(s.id) ?? (s.field === 'artist' ? byId.get(s.id).albumArtist : s.to[0]); if (by.has(a)) by.get(a).push(s); else by.set(a, [s]); }
+  const names = [...by.keys()].sort((a, b) => by.get(b).length - by.get(a).length || cmp(a, b)); if (!by.has(fixArtist)) fixArtist = names[0] ?? null;
+  const tab = view.tab, dups = !!tab, left = g => g.filter(s => !s.on && !s.keep).length, nolrc = tracks.filter(t => !t.lrc).length, dn = duplicates().filter(g => !dupDone(g)).length;
+  const root = el(`<div class="split"><div class="alist flow"><button class="it ${tab === 'dups' ? 'on' : ''}" data-t="dups">Duplicates<em>${dn ? dn.toLocaleString() : duplicates().length ? 'Done' : 0}</em></button><button class="it ${tab === 'lrc' ? 'on' : ''}" data-t="lrc">Without lyrics<em>${nolrc.toLocaleString()}</em></button><h3>Artist names</h3><div class="chips">${[['all', 'All'], ['likely', 'Likely'], ['check', 'Check']].map(([k, l]) => `<button class="chip ${fixShow === k ? 'on' : ''}" aria-pressed="${fixShow === k}" data-f="${k}">${l}</button>`).join('')}</div>${names.map((n, i) => { const k = left(by.get(n)); return `<button class="it ${!dups && n === fixArtist ? 'on' : ''}" data-n="${i}"><span>${esc(n)}</span><em>${k ? k.toLocaleString() : 'Done'}</em></button>`; }).join('')}</div><div class="scroll"></div></div>`), box = root.lastChild;
+  root.firstChild.onclick = e => { const x = e.target.closest('button')?.dataset; if (!x) return; if (x.t) go({ name: 'tidy', tab: x.t }); if (x.f) { fixShow = x.f; render(); } if (x.n) { fixArtist = names[x.n]; if (dups) go({ name: 'tidy' }); else { render(); $('#main .split > .scroll').scrollTop = 0; } } };
+  if (dups) { box.append(tab === 'lrc' ? lrcPage() : dupPage()); return root; }
+  if (!fixArtist) { box.append(el(`<div class="empty"><h1>${!fixes ? 'Checking artist names…' : all.length ? 'No matches' : 'Nothing to fix'}</h1></div>`)); return root; }
+  const mine = by.get(fixArtist).sort((a, b) => { const x = byId.get(a.id), y = byId.get(b.id); return cmp(x.album, y.album) || x.disc - y.disc || x.track - y.track; }), groups = new Map();
+  for (const s of mine) { const k = groupKey(s); if (groups.has(k)) groups.get(k).push(s); else groups.set(k, [s]); }
+  const gs = [...groups.values()], pair = (attr, on, keep, label = 'Change', what = '', no = 'Keep') => `<span class="two" role="group"${what ? ` aria-label="${esc(what)}"` : ''}><button class="btn ${keep ? 'sel' : ''}" aria-pressed="${!!keep}" ${attr} data-c="0">${no}</button><button class="btn ${on ? 'go' : ''}" aria-pressed="${!!on}" ${attr} data-c="1">${label}</button></span>`;
+  const page = el(`<div class="page fixes"><div class="top2"><div><h1>${esc(fixArtist)}</h1><p class="sub">Take the suggestion or type your own name, and choose which tag to change. Only the copies on your Disc change.</p></div>${gs.length > 1 ? pair('data-all="1"', mine.every(s => s.on), mine.every(s => s.keep), 'Change all', '', 'Keep all') : ''}</div>${gs.map((g, i) => { const s = g[0]; return `<section class="group"><div class="top2"><div><p class="to">${s.from.length ? `<del>${esc(joined(s.from))}</del>` : '<i>Empty</i>'} to</p><input class="own" data-g="${i}" maxlength="400" spellcheck="false" aria-label="New ${FIELD[s.field].toLowerCase()}" value="${esc(ownNames[groupKey(s)] ?? joined(g.find(x => x.own)?.own || s.to))}"><label class="which">Change <select data-g="${i}" aria-label="Tag to change">${[['albumartist', 'Album artist'], ['artist', 'Artist'], ['both', 'Both']].map(([k, l]) => `<option value="${k}" ${tagFor(s) === k ? 'selected' : ''}>${l}</option>`).join('')}</select></label><p class="sub">${FIELD[s.field]}, ${WHY[s.reason] || s.reason.toLowerCase()}${s.likely ? '' : '. <b>Check this one</b>'}${s.artist ? `. Artist becomes <b>${esc(joined(s.artist))}</b>` : ''}</p></div>${g.length > 1 ? pair(`data-g="${i}"`, g.every(x => x.on), g.every(x => x.keep), `Change ${g.length}`) : ''}</div>
+    ${g.slice(0, 200).map((x, n) => { const t = byId.get(x.id); return `<div class="fix"><img src="${artOf(t)}" alt="" loading="lazy"><span><b>${esc(t.title)}</b><small>${esc(`${t.artist}, ${t.album}`)}</small>${x.on ? `<small>${outcome(x)}</small>` : ''}</span>${pair(`data-g="${i}" data-s="${n}"`, x.on, x.keep, 'Change', t.title)}</div>`; }).join('')}${g.length > 200 ? `<p class="sub">${(g.length - 200).toLocaleString()} more</p>` : ''}</section>`; }).join('')}</div>`);
+  page.onclick = e => { const x = e.target.dataset; if (!x.c) return; pickFixes(x.all ? mine : x.s ? [gs[x.g][x.s]] : gs[x.g], x.c === '1'); };
+  page.oninput = e => { const g = gs[e.target.dataset.g]; if (g && e.target.matches('select')) tagPicks[groupKey(g[0])] = e.target.value; else if (g) ownNames[groupKey(g[0])] = e.target.value; };
+  page.onkeydown = e => { if (e.key === 'Enter' && e.target.matches('.own')) pickFixes(gs[e.target.dataset.g], true); };
+  box.append(page); return root;
 }
 
 function pickBox(title, items, chosen, save) {

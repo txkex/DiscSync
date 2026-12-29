@@ -1,4 +1,4 @@
-const NAV = [['home', 'Home'], ['albums', 'Albums'], ['artists', 'Artists'], ['songs', 'Songs'], ['playlists', 'Playlists'], ['disc', 'Disc'], ['settings', 'Settings']];
+const NAV = [['home', 'Home'], ['albums', 'Albums'], ['artists', 'Artists'], ['songs', 'Songs'], ['playlists', 'Playlists'], ['tidy', 'Tidy'], ['disc', 'Disc'], ['settings', 'Settings']];
 const VIEWS = { home: homeView, albums: albumsView, artists: artistsView, songs: songsView, playlists: playlistsView, disc: discView, settings: settingsView, album: albumView, tidy: tidyView, stats: statsView, lyrics: lyricsView };
 const trail = [];
 function go(v) { if (JSON.stringify(v) !== JSON.stringify(view)) trail.push(view); if (trail.length > 50) trail.shift(); view = v; sel.clear(); anchor = -1; nav(); render(true); }

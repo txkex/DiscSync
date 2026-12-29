@@ -167,3 +167,14 @@ kbd { font: inherit; font-weight: 600; background: var(--deck); padding: 2px 8px
 /* macOS: the window buttons are on the left */
 [data-os=darwin] #deck { padding-top: 46px; } [data-os=darwin] #top { padding-right: 28px; } [data-os=darwin] .brand { left: 96px; top: 9px; }
 #up { -webkit-app-region: no-drag; margin-left: auto; } #up:not([hidden]) + #search { margin-left: 0; } #up[hidden] { display: none; } #updates { margin-bottom: 14px; } #updates .row span { display: grid; } #updates small { color: var(--dim); font-size: 13px; }
+
+/* Tidy */
+.alist.flow .it:has(em) { display: flex; align-items: center; gap: 8px; } .it em { margin-left: auto; font: 12px var(--body); font-variant-numeric: tabular-nums; opacity: .75; } .it > span { overflow: hidden; text-overflow: ellipsis; } .alist .chips { display: flex; gap: 2px; padding: 0 0 6px 6px; }
+.fixes .top2 { display: flex; align-items: flex-start; gap: 16px; } .top2 > div { flex: 1; min-width: 0; overflow-wrap: anywhere; } .fixes .two { display: flex; gap: 6px; flex: none; } .fixes .btn { min-width: 74px; } .fixes .btn.sel { background: var(--ink); color: var(--bg); }
+.fixes .to { font-size: 15px; } .fixes del { color: var(--dim); } .fixes .sub b { color: var(--ink); font-weight: 600; }
+.fix { display: flex; align-items: center; gap: 12px; min-height: 52px; } .fixes .top2 + .fix { margin-top: 10px; } .fix img { width: 38px; height: 38px; border-radius: 6px; object-fit: cover; background: var(--well); } .fix > span:not(.two) { flex: 1; min-width: 0; } .fix b, .fix small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .fix b { font-weight: 550; } .fix small { color: var(--dim); }
+.fix.out > img, .fix.out > span:not(.two) { opacity: .5; } .fixes .top2 > .btn { flex: none; }
+.fixes .fix small { white-space: normal; }
+.fixes .own { display: block; width: min(100%, 360px); height: 34px; margin: 6px 0 4px; padding: 0 12px; border: 0; border-radius: 9px; background: var(--bg); font-weight: 600; user-select: text; } .fix small b { display: inline; color: var(--ink); }
+.fixes .which { display: flex; align-items: center; gap: 8px; margin: 6px 0 4px; }
+.fix { padding: 6px 0; }

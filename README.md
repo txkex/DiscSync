@@ -19,9 +19,10 @@ Music, artwork, lyrics and playlists, up to date every time you connect.
 - **Artwork.** Album art is sized for the Disc's screen.
 - **Lyrics.** Synced lyrics travel with your songs, with optional lookup on [LRCLIB](https://lrclib.net).
 - **Two-way playlists.** Changes made on the Disc or in the app stay matched.
+- **Tidy.** Fixes misspelled, missing or crowded artist names, leaves out duplicate songs and finds missing lyrics, on the Disc only.
 - **Music player.** Synced lyrics, smart playlists, favorites, a sleep timer and listening stats.
 - **Built-in updates.** New versions install from inside the app.
-- **Read-only library access.** Conversion and artwork changes apply only to the copies on the Disc.
+- **Read-only library access.** Conversion, artwork and Tidy changes apply only to the copies on the Disc.
 
 | | |
 |---|---|

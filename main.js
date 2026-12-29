@@ -17,6 +17,7 @@ const Convert = require('./lib/convert');
 const { Lyrics, lacks } = require('./lib/lyrics');
 const Lists = require('./lib/lists');
 const Update = require('./lib/update');
+const { Tidy } = require('./lib/tidy');
 const { readJson, writeJson } = require('./lib/store');
 
 // Memory: in the background the app runs without a window or graphics memory. Opening the window starts it normally.
@@ -43,6 +44,8 @@ guardLibrary();
 let playlists = readJson(path.join(DATA, 'playlists.json'), []);
 const STATS = path.join(DATA, 'stats.json');
 const stats = readJson(STATS, {}); // song key -> { plays, last, fav }
+const TIDY = path.join(DATA, 'tidy.json');
+const tidy = new Tidy(readJson(TIDY, {})); // what was picked on the Tidy page, for the copies on the Disc
 const allLists = () => [...Smart.BUILTIN, ...playlists].map(p => p.rule ? { ...p, tracks: Smart.resolve(p.rule, [...library.tracks.values()], stats).map(t => t.id) } : p);
 const saveSettings = () => writeJson(SETTINGS, settings);
 const manifestFile = serial => path.join(DATA, 'discs', serial.replace(/\W/g, '') + '.json');
@@ -81,7 +84,7 @@ const push = () => { send('state', state()); trayMenu(); };
 const say = (text, kind = 'info') => { note = text && { text, kind, at: Date.now() }; push(); };
 
 function publicTracks() {
-  return [...library.tracks.values()].map(t => ({ ...pick(t), key: S.albumKey(t), sk: Smart.sk(t), lrc: !lacks(t) || !!lyrics.find(t) }));
+  return [...library.tracks.values()].map(t => ({ ...pick(t), key: S.albumKey(t), sk: Smart.sk(t), lrc: !lacks(t) || !!lyrics.find(t), miss: lyrics.missed(t) }));
 }
 function pick({ id, title, artist, albumArtist, album, track, disc, year, genre, duration, added, size, rate, bits, path: p }) {
   return { id, title, artist, albumArtist, album, track, disc, year, genre, duration, added, size, rate, bits, ext: path.extname(p).slice(1).toUpperCase() };
@@ -112,7 +115,7 @@ const deviceOf = serial => devices.find(d => d.serial === serial);
 
 async function planFor(d) {
   const cfg = settings.discs[d.serial];
-  const manifest = manifestOf(d.serial), rules = { ...cfg, firmware: settings.firmware, convert: settings.convert, choices: settings.choices, found: t => lyrics.find(t, cfg.syncedOnly) };
+  const manifest = manifestOf(d.serial), rules = { ...cfg, firmware: settings.firmware, convert: settings.convert, choices: settings.choices, found: t => lyrics.find(t, cfg.syncedOnly), tidy: t => tidy.tags(t), dup: t => tidy.dupOf(t) };
   const { want, chosen, ask } = S.buildDesired([...library.tracks.values()], allLists(), rules, k => manifest.files[k]);
   const plan = await S.makePlan(d.root, want, manifest, { removeDeleted: cfg.remove });
   return { plan, chosen, ask, rules };
@@ -195,6 +198,7 @@ async function requestSync(serial, { confirmed = false, manual = false } = {}) {
     if (res.lists) parts.push(`${res.lists} ${res.lists === 1 ? 'playlist' : 'playlists'} updated`);
     if (res.converted) parts.push(`${res.converted} converted`);
     const bad = [];
+    if (res.untidy) bad.push(`${res.untidy} ${res.untidy === 1 ? 'song' : 'songs'} copied without the Tidy changes`);
     if (waiting) bad.push(`${waiting} ${waiting === 1 ? 'song is' : 'songs are'} waiting for your choice on the Disc page`);
     if (res.noRoom) bad.push(`${res.noRoom} songs didn't fit`);
     if (res.tooBig) bad.push(`${res.tooBig} files are too big for FAT32`);
@@ -215,7 +219,7 @@ async function takeLists(d) {
   const cfg = settings.discs[d.serial];
   if (cfg.fromDisc === false || cfg.lists === false) return;
   const seen = new Set(cfg.seenLists || []), n = seen.size;
-  const r = await Lists.fromDisc(d.root, manifestOf(d.serial), playlists, [...library.tracks.values()], seen, { safeName: S.safeName, newId: () => crypto.randomUUID() }).catch(() => null);
+  const r = await Lists.fromDisc(d.root, manifestOf(d.serial), playlists, [...library.tracks.values()], seen, { safeName: S.safeName, newId: () => crypto.randomUUID(), instead: i => tidy.dupOf({ id: i }) || i }).catch(() => null);
   if (seen.size !== n) { cfg.seenLists = [...seen]; saveSettings(); }
   if (r) { playlists = r.playlists; writeJson(path.join(DATA, 'playlists.json'), playlists); push(); }
 }
@@ -326,6 +330,7 @@ library.on('progress', p => { scan = p; send('state', state()); });
 library.on('partial', () => send('tracks', publicTracks()));
 library.on('changed', async () => {
   tidyMemory();
+  if (library.ready && tidy.settle([...library.tracks.values()])) saveTidy();
   send('tracks', publicTracks()); push();
   if (job) { again = true; return; }
   for (const d of devices) {
@@ -448,10 +453,41 @@ on('savePlaylists', list => {
   writeJson(path.join(DATA, 'playlists.json'), playlists); push();
   listsChanged();
 });
-function listsChanged() {
+function listsChanged(ms = 4000) {
   clearTimeout(previewTimer);
-  previewTimer = setTimeout(async () => { for (const d of devices) { await preview(d.serial); const c = settings.discs[d.serial], p = pending[d.serial]; if (c?.auto && c.started && p && p.add + p.other + p.remove) requestSync(d.serial); } }, 4000);
+  previewTimer = setTimeout(async () => { for (const d of devices) { await preview(d.serial); const c = settings.discs[d.serial], p = pending[d.serial]; if (c?.auto && c.started && p && p.add + p.other + p.remove) requestSync(d.serial); } }, ms);
 }
+const saveTidy = () => writeJson(TIDY, tidy.songs);
+on('tidy', () => ({ names: tidy.items([...library.tracks.values()]), dups: tidy.dups() }));
+on('tidyDups', async (groups, all) => {
+  if (!Array.isArray(groups)) return false;
+  groups = groups.filter(Array.isArray); const n = groups.reduce((a, [kept, ids]) => a + (kept && Array.isArray(ids) ? ids.length - 1 : 0), 0);
+  if (all && n) {
+    const { response } = await askUser({ type: 'question', buttons: ['Cancel', 'Leave out'], defaultId: 1, cancelId: 0, message: `Leave ${n.toLocaleString()} duplicate ${n === 1 ? 'song' : 'songs'} off the Disc?`, detail: 'One copy of each stays. Your library on this computer is not changed.' });
+    if (response !== 1) return false;
+  }
+  tidy.setDups([...library.tracks.values()], groups); saveTidy(); listsChanged(10000); return true;
+});
+on('tidyLyrics', async ids => {
+  const want = new Set(strings(ids)); if (lyrics.progress || !want.size) return;
+  let last = 0;
+  const r = await lyrics.run([...library.tracks.values()].filter(t => want.has(t.id)), () => { if (Date.now() - last > 500) { last = Date.now(); push(); } }, { pick: true, again: want.size === 1 });
+  send('tracks', publicTracks()); push();
+  if (r.error) say(`Lyrics stopped: couldn't reach lrclib.net.${r.found ? ` ${r.found} found so far.` : ''}`, 'warn');
+  else if (r.looked) say(r.found ? `Found lyrics for ${r.found} of ${r.looked} ${r.looked === 1 ? 'song' : 'songs'}.` : `No lyrics found for ${r.looked} ${r.looked === 1 ? 'song' : 'songs'}.`, 'ok');
+  if (r.found) listsChanged(1000);
+});
+on('tidySet', async (picks, change) => {
+  if (!Array.isArray(picks)) return false;
+  if (change && !settings.tidyOk) { // said once, before the first change
+    const { response } = await askUser({ type: 'question', buttons: ['Cancel', 'Change tags'], defaultId: 1, cancelId: 0, message: 'Change artist tags on your Disc?', detail: 'The new names are saved in the copies on your Disc at the next sync. Songs on this computer are not changed. Choose Keep to go back.' });
+    if (response !== 1) return false;
+    settings.tidyOk = true; saveSettings();
+  }
+  tidy.set([...library.tracks.values()], picks.filter(Array.isArray), !!change); saveTidy();
+  listsChanged(10000); // a little longer, so a run of picks syncs once
+  return true;
+});
 const setOption = (k, v) => {
   if (k === 'theme' && ['system', 'light', 'dark'].includes(v)) { settings.theme = v; nativeTheme.themeSource = v; }
   if (k === 'color' && (v === 'cover' || Number.isFinite(v))) settings.color = v;
@@ -487,7 +523,7 @@ const KEPT = ['theme', 'color', 'firmware', 'convert', 'body', 'notify', 'tray',
 on('backup', async () => {
   const r = await dialog.showSaveDialog(showWin(), { title: 'Save backup', defaultPath: path.join(app.getPath('documents'), `DiscSync backup ${new Date().toLocaleDateString('sv')}.json`), filters: [{ name: 'DiscSync backup', extensions: ['json'] }] });
   if (r.canceled) return;
-  try { writeText(r.filePath, JSON.stringify({ app: 'DiscSync', version: 1, playlists, stats, choices: settings.choices, settings: Object.fromEntries(KEPT.map(k => [k, settings[k]])) })); say('Backup saved.', 'ok'); }
+  try { writeText(r.filePath, JSON.stringify({ app: 'DiscSync', version: 1, playlists, stats, choices: settings.choices, tidy: tidy.songs, settings: Object.fromEntries(KEPT.map(k => [k, settings[k]])) })); say('Backup saved.', 'ok'); }
   catch (e) { say(e.code === 'ELIBRARY' ? "Pick a place outside your music folder. DiscSync doesn't write there." : e.message, 'warn'); }
 });
 const writeText = (f, s) => fs.writeFileSync(f, s);
@@ -505,6 +541,7 @@ on('restore', async () => {
   writeJson(STATS, stats);
   for (const k of KEPT) if (b.settings && k in b.settings) setOption(k, b.settings[k]);
   for (const [id, v] of Object.entries(b.choices || {})) if (['flac', 'mp3', 'copy', 'skip'].includes(v)) settings.choices[id] = v;
+  if (b.tidy) { tidy.songs = Tidy.clean(b.tidy); saveTidy(); }
   saveSettings(); send('stats', stats); push(); listsChanged(); say('Backup restored.', 'ok');
 });
 on('importPlaylist', async () => {
